@@ -43,10 +43,11 @@ const st = {
   veld: new Array(N).fill(null), mist: new Array(N).fill(false),
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
-  raceRecord: 0, introGezien: false,
+  raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
   ond: {}, klussen: null,
 };
-const REKEN = window.MV_REKEN || {};
+const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
+const TAAL_KEYS = Object.keys(window.MV_TAAL || {});
 const REKEN_KEYS = Object.keys(REKEN);
 const PLEKKEN = [
   { k: 'tafels', naam: 'Het kippenhok', img: 'kippenhok', kort: 'Tafels en delen', klus: 'Eierbestelling' },
@@ -81,7 +82,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: st.ond, kb: st.klussen,
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm,
     };
     document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(s))}; max-age=${60 * 60 * 24 * 400}; path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
   } catch (e) {}
@@ -576,7 +577,7 @@ function sluitOefen() {
 
 function startBestelling(ond = 'tafels', klus = null) {
   audio();
-  sessie = { soort: 'bestelling', ond, klus, nr: 0, totaal: klus ? KLUS_VRAGEN : 6, uitslag: [], energie: 0, nuMakkelijker: null };
+  sessie = { soort: 'bestelling', ond, klus, nr: 0, totaal: klus ? ((REKEN[ond] && REKEN[ond].klusVragen) || KLUS_VRAGEN) : ond === 'snel' ? 10 : 6, uitslag: [], energie: 0, nuMakkelijker: null };
   openOefen(klus ? `Klus ${klus.nr} van ${st.klussen.lijst.length}: ${PLEK[ond].klus}` : PLEK[ond].klus); volgendeVraag();
 }
 function soortenVoor(ond, niv) { return ond === 'tafels' ? SOORTEN_PER_NIVEAU[niv] : REKEN[ond].soorten[niv]; }
@@ -597,14 +598,17 @@ function volgendeVraag() {
   const o = ondState(sessie.ond);
   if (sessie.nuMakkelijker) { v = maakAlgemeen(sessie.ond, o.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
   else v = maakAlgemeen(sessie.ond, o.niv, kiesSoort());
+  if (v.spreek && !stemKan() && v.zonderStem) v = v.zonderStem;
+  if (v.flits) v.flitsMs = Math.round(o.flitsMs || REKEN.snel.flitsStart[o.niv]);
   sessie.vraag = v; sessie.poging = 0; sessie.invoer = '';
   tekenStatus(); tekenVraag();
 }
 function maakAlgemeen(ond, niv, soort, makkelijker = false) {
   if (ond === 'tafels') return maakVraag(niv, soort, makkelijker);
   const R = REKEN[ond];
-  if (makkelijker && niv > 0) { const lager = R.soorten[niv - 1]; return R.maak(niv - 1, lager.includes(soort) ? soort : kies(lager)); }
-  return R.maak(niv, soort);
+  const ctx = { sessie };
+  if (makkelijker && niv > 0) { const lager = R.soorten[niv - 1]; return R.maak(niv - 1, lager.includes(soort) ? soort : kies(lager), ctx); }
+  return R.maak(niv, soort, ctx);
 }
 function tekenStatus() {
   if (sessie.soort === 'race') return;
@@ -617,6 +621,7 @@ function tekenStatus() {
 function hulpStand(soort) { const h = st.tafels.hulp[soort]; return h == null ? 1 : h; } // 0 = plaatje, 1 = getallen, 2 = kaal
 function tekenVraagRekenen() {
   const v = sessie.vraag;
+  if (v.leestekst || v.invoer === 'letters' || v.flits || TAAL_KEYS.includes(sessie.ond)) return tekenVraagTaal();
   const vak = `<span class="antwoord-vak ${v.vorm === 'geld' ? 'geld ' : ''}${sessie.invoer ? '' : 'leeg'}" id="invoer">${sessie.invoer || '?'}</span>`;
   const eh = v.eenheid ? ` <span class="eenheid">${v.eenheid}</span>` : '';
   const voor = v.vorm === 'geld' ? '<span class="eenheid euro">€</span> ' : '';
@@ -647,7 +652,7 @@ function kiesKeuze(b) {
   sessie.invoer = sessie.vraag.keuzes[+b.dataset.i]; sessie.gekozen = b;
   controleer();
 }
-function antTekst(v) { return v.vorm === 'geld' ? window.MV_HULP.E(v.ant) : fmt(v.ant); }
+function antTekst(v) { if (v.invoer === 'letters') return v.ant; return v.vorm === 'geld' ? window.MV_HULP.E(v.ant) : fmt(v.ant); }
 function antTonen(v) { return v.keuzes ? v.ant : v.vorm === 'geld' ? '€ ' + antTekst(v) : antTekst(v) + (v.eenheid ? ' ' + v.eenheid : ''); }
 function tekenVraag() {
   const v = sessie.vraag;
@@ -707,6 +712,14 @@ function druk(t) {
 window.addEventListener('keydown', e => {
   if (oefen.hidden) return;
   if (e.key === 'Escape') return sluitOefen();
+  if (sessie && sessie.soort === 'tractor' && sessie.timer) { if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') { e.preventDefault(); return antwoordTractor(1); } if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'n') { e.preventDefault(); return antwoordTractor(0); } }
+  if (sessie && $('.letters')) {
+    if (sessie.wacht && e.key === 'Enter') { const v = $('.terugkoppeling + button'); if (v) { e.preventDefault(); v.click(); } return; }
+    if (e.key === 'Backspace') { e.preventDefault(); return drukLetter('weg'); }
+    if (/^[a-zA-Zëïéèöü']$/.test(e.key)) { e.preventDefault(); return drukLetter(e.key.toLowerCase()); }
+    return;
+  }
+  if (sessie && sessie.vraag && sessie.vraag.keuzes && /^[1-4]$/.test(e.key)) { const b = body.querySelector(`.keuze-knop[data-i="${+e.key - 1}"]`); if (b && !b.disabled && !b.hidden) { e.preventDefault(); kiesKeuze(b); } return; }
   if (!sessie || !$('.toetsen')) return;
   if (['Enter', ' ', 'Backspace'].includes(e.key) || /^[0-9,.]$/.test(e.key)) e.preventDefault();
   if (sessie.wacht && e.key === 'Enter') { const v = $('.terugkoppeling + button'); if (v) v.click(); return; }
@@ -721,8 +734,9 @@ function controleer() {
   if (sessie.soort === 'race') return controleerRace();
   const v = sessie.vraag, terug = $('#terug');
   if (sessie.invoer === '') return;
-  const goed = v.keuzes ? sessie.invoer === v.ant : Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
+  const goed = v.keuzes || v.invoer === 'letters' ? sessie.invoer === v.ant : Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
   const t = ondState(sessie.ond);
+  if (v.flits && sessie.poging === 0) { t.flitsMs = Math.round(Math.max(150, Math.min(1600, (v.flitsMs || 800) * (goed ? .9 : 1.15)))); }
   if (v.keuzes && sessie.gekozen) sessie.gekozen.classList.add(goed ? 'goed' : 'fout');
   if (goed) {
     const e = sessie.poging === 0 ? 2 : 1;
@@ -747,7 +761,9 @@ function controleer() {
     geluid.bijna();
     terug.className = 'terugkoppeling bijna'; terug.textContent = 'Net niet. Kijk nog eens goed en probeer het nog een keer.';
     if (v.keuzes) { if (sessie.gekozen) sessie.gekozen.disabled = true; sessie.invoer = ''; return; }
-    sessie.invoer = ''; const el = $('#invoer'); el.textContent = '?'; el.classList.add('leeg');
+    sessie.invoer = '';
+    if (v.invoer === 'letters') { tekenLetterVakjes(); return; }
+    const el = $('#invoer'); el.textContent = '?'; el.classList.add('leeg');
     return;
   }
   // tweede keer fout: antwoord + korte uitleg
@@ -756,7 +772,8 @@ function controleer() {
   t.fouten[v.soort] = (t.fouten[v.soort] || 0) + 1;
   terug.className = 'terugkoppeling uitleg';
   terug.innerHTML = `Het antwoord is <b>${antTonen(v)}</b>. ${v.uitleg}`;
-  const el = $('#invoer'); if (el) { el.textContent = antTekst(v); el.classList.remove('leeg'); }
+  if (v.invoer === 'letters') { sessie.invoer = v.ant; tekenLetterVakjes(true); }
+  else { const el = $('#invoer'); if (el) { el.textContent = antTekst(v); el.classList.remove('leeg'); } }
   if (v.keuzes) body.querySelectorAll('.keuze-knop').forEach(b => { b.disabled = true; if (v.keuzes[+b.dataset.i] === v.ant) b.classList.add('goed'); });
   sessie.wacht = true; bewaarNu();
   const knop = document.createElement('button'); knop.className = 'knop knop-groen'; knop.textContent = 'Verder'; knop.style.marginTop = '10px';
@@ -869,6 +886,218 @@ function eindeRace() {
   tekenRecord(); bewaarNu();
 }
 
+
+/* ======================================================================
+   TAAL: stem, letters, leestekst, flitswoorden
+   ====================================================================== */
+let nlStem = null;
+function kiesStem() {
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices();
+  nlStem = vs.find(v => /^nl[-_]NL/i.test(v.lang) && /google|xander|claire|ellen|fenna|colette/i.test(v.name)) || vs.find(v => /^nl[-_]NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) { kiesStem(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', kiesStem); }
+function stemKan() { return !!nlStem || /[?&]stem=test/.test(location.search); }
+let clipAudio = null;
+function spreek(tekst, clip) {
+  if (clipAudio) { clipAudio.pause(); clipAudio = null; }
+  const viaStem = () => {
+    if (!nlStem) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(tekst); u.voice = nlStem; u.lang = nlStem.lang; u.rate = 0.85;
+    speechSynthesis.speak(u);
+  };
+  if (clip && window.MV_CLIPS && window.MV_CLIPS[clip]) { clipAudio = new Audio('stem/' + clip + '.mp3'); clipAudio.play().catch(viaStem); }
+  else viaStem();
+}
+const LETTER_RIJEN = ['qwertyuiop', 'asdfghjkl', "zxcvbnm'"];
+function letterBordHTML() {
+  const rij = l => `<div class="letter-rij">${[...l].map(c => `<button class="letter" data-l="${c}">${c}</button>`).join('')}</div>`;
+  return `<div class="letterbord">${LETTER_RIJEN.map(rij).join('')}<div class="letter-rij"><button class="letter" data-l="ë">ë</button><button class="letter" data-l="ï">ï</button><button class="letter letter-weg" data-l="weg" aria-label="Wis">⌫ wis</button></div></div>`;
+}
+function tekenLetterVakjes(toon) {
+  const v = sessie.vraag, w = $('.letters'); if (!w) return;
+  const ant = [...v.ant], inv = [...sessie.invoer];
+  w.innerHTML = ant.map((c, i) => `<span class="lvak ${i === inv.length && !toon ? 'nu' : ''} ${toon ? 'toon' : ''}">${inv[i] || ''}</span>`).join('');
+}
+function drukLetter(l) {
+  if (!sessie || sessie.wacht || !sessie.vraag || sessie.vraag.invoer !== 'letters') return;
+  const v = sessie.vraag, inv = [...sessie.invoer];
+  if (l === 'weg') inv.pop();
+  else if (inv.length < [...v.ant].length) inv.push(l);
+  sessie.invoer = inv.join(''); tekenLetterVakjes();
+  const t = $('#terug'); if (t && t.classList.contains('bijna')) { t.className = 'terugkoppeling'; t.textContent = ''; }
+  if (inv.length === [...v.ant].length) {
+    sessie.wacht = true;
+    setTimeout(() => { if (!sessie) return; sessie.wacht = false; controleer(); }, 350);
+  }
+}
+function tekenVraagTaal() {
+  const v = sessie.vraag;
+  const luister = v.spreek ? `<button class="knop knop-licht luister" id="luister">&#128264; Luister nog eens</button>` : '';
+  const kern = `
+    ${v.tekst ? `<p class="vraag-tekst">${v.tekst}</p>` : ''}
+    ${luister}
+    ${v.flits ? `<div class="flits-vak" id="flits"><span class="flits-klaar">Let op…</span></div>` : ''}
+    ${v.som ? `<div class="taal-zin">${v.som}</div>` : ''}
+    ${v.invoer === 'letters' ? `<div class="letters" aria-live="polite"></div>` : ''}
+    ${v.keuzes ? `<div class="keuze-knoppen ${v.lang || v.keuzes.some(k => k.length > 22) ? 'keuze-lang' : ''}" ${v.flits ? 'hidden' : ''}>${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${k}</button>`).join('')}</div>` : ''}
+    <div class="terugkoppeling" id="terug" aria-live="polite"></div>`;
+  if (v.leestekst) {
+    body.innerHTML = `<div class="lees-wrap">
+      <article class="leestekst" tabindex="0"><h3>${v.leestekst.titel}</h3>${v.leestekst.tekst.split(/\n+/).map(a => `<p>${a}</p>`).join('')}</article>
+      <div class="lees-vraag">${kern}</div></div>`;
+  } else {
+    body.innerHTML = `<div class="vraag-wrap taal-wrap">${kern}${v.invoer === 'letters' ? letterBordHTML() : ''}</div>`;
+  }
+  body.querySelectorAll('.keuze-knop').forEach(b => b.addEventListener('click', () => kiesKeuze(b)));
+  body.querySelectorAll('.letter').forEach(b => b.addEventListener('click', () => drukLetter(b.dataset.l)));
+  if (v.invoer === 'letters') tekenLetterVakjes();
+  if (v.spreek) { $('#luister').addEventListener('click', () => spreek(v.spreek, v.clip)); setTimeout(() => { if (sessie && sessie.vraag === v) spreek(v.spreek, v.clip); }, 350); }
+  if (v.flits) {
+    sessie.wacht = true;
+    const f = $('#flits');
+    setTimeout(() => {
+      if (!sessie || sessie.vraag !== v) return;
+      f.innerHTML = `<span class="flits-woord">${v.flits}</span>`;
+      setTimeout(() => {
+        if (!sessie || sessie.vraag !== v) return;
+        f.innerHTML = '<span class="flits-klaar">Welk woord zag je?</span>';
+        const k = body.querySelector('.keuze-knoppen'); if (k) k.hidden = false;
+        sessie.wacht = false;
+      }, v.flitsMs || 800);
+    }, 900);
+  }
+}
+
+/* ---------- Tractorrace: zinnen lezen, klopt het? ---------- */
+function startTractor() {
+  audio();
+  openOefen('Tractorrace');
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
+    <h3>Tractorrace</h3><p>Lees zo veel mogelijk zinnen in één minuut. Klopt de zin? Tik op <b>Klopt</b>. Klopt hij niet? Tik op <b>Klopt niet</b>.<br>Bij elke goede zin rijdt je tractor een stukje verder${st.trRecord ? `. Je record is <b>${st.trRecord}</b>` : ''}.</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="tr-start">Start</button></div></div>`;
+  $('#oefen-status').innerHTML = '';
+  $('#tr-start').addEventListener('click', () => {
+    const niv = Math.max(0, ondState('snel').niv);
+    const pool = window.MV_TAAL.snel && window.MV_TAALHULP.schud(window.MV_TAALDATA.ZINNEN_KLOPT.filter(z => (z[2] || 0) <= niv + 1));
+    sessie = { soort: 'tractor', goed: 0, fout: 0, eind: Date.now() + 60000, pool, i: 0, energie: 0 };
+    $('#oefen-status').innerHTML = '<span class="race-klok" id="klok">60</span>';
+    sessie.timer = setInterval(() => {
+      const sec = Math.max(0, Math.ceil((sessie.eind - Date.now()) / 1000));
+      const k = $('#klok'); if (k) k.textContent = sec;
+      if (sec <= 0) eindeTractor();
+    }, 200);
+    tractorZin();
+  });
+  $('#tr-start').focus();
+}
+function tractorZin() {
+  if (sessie.i >= sessie.pool.length) { sessie.pool = window.MV_TAALHULP.schud(sessie.pool); sessie.i = 0; }
+  const z = sessie.pool[sessie.i++]; sessie.zin = z;
+  const doel = Math.max(st.trRecord, 12);
+  const pos = Math.min(100, sessie.goed / doel * 100);
+  body.innerHTML = `<div class="tractor-wrap">
+    <div class="baan"><div class="baan-vlag" style="left:${Math.min(100, st.trRecord / doel * 100)}%" ${st.trRecord ? '' : 'hidden'} title="record"></div><img class="baan-tractor" src="assets/tractor.webp" alt="" style="left:${pos}%"></div>
+    <p class="vraag-tekst">Goed: <b>${sessie.goed}</b>${st.trRecord ? ` &nbsp;·&nbsp; record: ${st.trRecord}` : ''}</p>
+    <div class="tractor-zin">${z[0]}</div>
+    <div class="knoppen"><button class="knop knop-groen groot-knop" id="tr-ja">Klopt</button><button class="knop knop-rood groot-knop" id="tr-nee">Klopt niet</button></div>
+    <div class="terugkoppeling" id="terug"></div></div>`;
+  $('#tr-ja').addEventListener('click', () => antwoordTractor(1));
+  $('#tr-nee').addEventListener('click', () => antwoordTractor(0));
+}
+function antwoordTractor(ja) {
+  if (!sessie || sessie.soort !== 'tractor' || !sessie.timer || sessie.wacht) return;
+  const goed = (sessie.zin[1] ? 1 : 0) === ja;
+  if (goed) { sessie.goed++; st.energie++; sessie.energie++; geluid.goed(); tekenVoorraad(); sessie.mistVrij = (sessie.mistVrij || []).concat(groei(1)); tractorZin(); }
+  else {
+    sessie.fout++; geluid.bijna(); sessie.wacht = true;
+    const t = $('#terug'); t.className = 'terugkoppeling bijna'; t.textContent = sessie.zin[1] ? 'Deze zin klopte wel. Volgende.' : 'Deze zin klopte niet. Volgende.';
+    setTimeout(() => { if (sessie && sessie.soort === 'tractor') { sessie.wacht = false; if (sessie.timer) tractorZin(); } }, 1100);
+  }
+}
+function eindeTractor() {
+  clearInterval(sessie.timer); sessie.timer = null;
+  const oud = st.trRecord, record = sessie.goed > oud;
+  if (record) st.trRecord = sessie.goed;
+  if (record && sessie.goed >= 5) zetOpVeld({ t: 'kist' }, 24);
+  const vrij = sessie.mistVrij || [];
+  sessie.wacht = true;
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
+    <h3>${record ? 'Nieuw record' : 'De minuut is om'}</h3>
+    <p>Je las <b>${sessie.goed}</b> zinnen goed${sessie.fout ? ` en ${sessie.fout} niet goed` : ''}${record && oud ? ` (je oude record was ${oud})` : !record && oud ? `. Je record is ${oud}` : ''}. Je verdiende <b>${sessie.energie} energie</b>.${record && sessie.goed >= 5 ? ' Er staat een voorraadkist op je veld als beloning.' : ''}</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="tr-nog">Nog een keer</button><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+  $('#oefen-status').innerHTML = '';
+  $('#tr-nog').addEventListener('click', () => startTractor());
+  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); });
+  bewaarNu();
+}
+
+/* ---------- Leesminuut: hardop woorden lezen ---------- */
+function startLeesminuut() {
+  audio();
+  openOefen('Leesminuut');
+  const niv = ondState('snel').niv, voorstel = niv <= 1 ? 1 : niv <= 3 ? 2 : 3;
+  const rec = k => { const l = st.lm[k] || []; return l.length ? Math.max(...l) : 0; };
+  const uitleg = { 1: 'korte woorden', 2: 'woorden met meer medeklinkers', 3: 'lange woorden' };
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
+    <h3>Leesminuut</h3><p>Lees de woorden <b>hardop</b>, van links naar rechts. Lees zo snel als je kunt, maar wel goed. Het leukst is als iemand meeluistert.<br>Na één minuut tik je op het laatste woord dat je las.</p>
+    <div class="knoppen">${[1, 2, 3].map(k => `<button class="knop ${k === voorstel ? 'knop-oranje' : 'knop-licht'}" data-kaart="${k}">Kaart ${k}<span class="klein"> · ${uitleg[k]}${rec(k) ? ` · record ${rec(k)}` : ''}</span></button>`).join('')}</div></div>`;
+  $('#oefen-status').innerHTML = '';
+  body.querySelectorAll('[data-kaart]').forEach(b => b.addEventListener('click', () => leesKaart(+b.dataset.kaart)));
+}
+function leesKaart(k) {
+  const woorden = window.MV_TAALDATA.LEESKAART[k];
+  sessie = { soort: 'leesmin', kaart: k, eind: 0, woorden, klaar: false };
+  body.innerHTML = `<div class="lm-wrap"><p class="vraag-tekst" id="lm-tip">Klaar om te lezen? Tik op Start en begin meteen bij het eerste woord.</p>
+    <div class="lm-kaart lm-wacht" id="lm-kaart">${woorden.map((w, i) => `<span class="lm-w" data-i="${i}">${w}</span>`).join('')}</div>
+    <div class="knoppen"><button class="knop knop-oranje" id="lm-start">Start</button><button class="knop knop-licht" id="lm-alles" hidden>Ik heb alles gelezen</button></div></div>`;
+  $('#lm-start').addEventListener('click', () => {
+    $('#lm-start').hidden = true; $('#lm-alles').hidden = false;
+    $('#lm-kaart').classList.remove('lm-wacht');
+    $('#lm-tip').textContent = 'Lees hardop. Van links naar rechts.';
+    sessie.begin = Date.now(); sessie.eind = Date.now() + 60000;
+    $('#oefen-status').innerHTML = '<span class="race-klok" id="klok">60</span>';
+    sessie.timer = setInterval(() => {
+      const sec = Math.max(0, Math.ceil((sessie.eind - Date.now()) / 1000));
+      const kk = $('#klok'); if (kk) kk.textContent = sec;
+      if (sec <= 0) stopLeesminuut(false);
+    }, 200);
+  });
+  $('#lm-alles').addEventListener('click', () => { if (Date.now() - sessie.begin < 20000) { $('#lm-tip').textContent = 'Lees eerst alle woorden hardop. Pas daarna tik je hier.'; return; } stopLeesminuut(true); });
+  $('#lm-kaart').addEventListener('click', e => {
+    const w = e.target.closest('.lm-w'); if (!w || !sessie || !sessie.klaar) return;
+    uitslagLeesminuut(+w.dataset.i + 1, 60);
+  });
+}
+function stopLeesminuut(alles) {
+  if (!sessie || sessie.klaar) return;
+  clearInterval(sessie.timer); sessie.timer = null; sessie.klaar = true;
+  geluid.goed();
+  $('#oefen-status').innerHTML = '';
+  if (alles) { const sec = Math.max(20, (Date.now() - sessie.begin) / 1000); return uitslagLeesminuut(sessie.woorden.length, sec); }
+  $('#lm-alles').hidden = true;
+  $('#lm-tip').innerHTML = '<b>Stop.</b> Tik op het laatste woord dat je las.';
+  $('#lm-kaart').classList.add('lm-kies');
+}
+function uitslagLeesminuut(n, sec) {
+  const perMin = Math.round(n * 60 / sec);
+  const lijst = st.lm[sessie.kaart] = (st.lm[sessie.kaart] || []);
+  const oud = lijst.length ? Math.max(...lijst) : 0;
+  lijst.push(perMin); if (lijst.length > 8) lijst.shift();
+  const e = Math.min(10, Math.max(1, Math.round(perMin / 10)));
+  st.energie += e; tekenVoorraad(); groeiNa(Math.min(3, e));
+  const record = perMin > oud;
+  sessie.wacht = true;
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
+    <h3>${record && oud ? 'Nieuw record' : 'Goed gelezen'}</h3>
+    <p>Je las <b>${perMin}</b> woorden in een minuut van kaart ${sessie.kaart}${record && oud ? ` (je oude record was ${oud})` : !record ? `. Je record is ${oud}` : ''}. Je verdiende <b>${e} energie</b>.</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="lm-nog">Nog een keer</button><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+  $('#lm-nog').addEventListener('click', () => startLeesminuut());
+  $('#naar-veld').addEventListener('click', () => sluitOefen());
+  bewaarNu();
+}
+
 /* ======================================================================
    PLEKKEN OP DE BOERDERIJ en HET KLUSSENBORD
    ====================================================================== */
@@ -878,7 +1107,7 @@ function tekenPlekken() {
   PLEKKEN.forEach(p => {
     const b = document.createElement('button'); b.className = 'plek'; b.dataset.plek = p.k;
     b.title = `${p.naam}: ${p.kort}`;
-    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippen', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo' })[p.k] || p.naam}</span>`;
+    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippen', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo', spelling: 'Post', woorden: 'Molen', lezen: 'Schuur', snel: 'Tractor' })[p.k] || p.naam}</span>`;
     b.addEventListener('click', () => openPlek(p.k)); el.appendChild(b);
   });
 }
@@ -894,12 +1123,17 @@ function openPlek(k) {
     geld: 'Bij de marktkraam reken je met geld: betalen, wisselgeld en aanbiedingen.',
     tijd: 'In de koeienstal oefen je klokkijken, tijd en de kalender.',
     meten: 'Bij de silo en de melktank meet en weeg je, en lees je grafieken af.',
+    spelling: 'Bij de brievenbus schrijf je briefjes voor de buren. Zo oefen je spelling.' + (stemKan() ? '' : ' Dit apparaat heeft geen Nederlandse stem, daarom kies je hier het goede woord in plaats van het op te schrijven.'),
+    woorden: 'In de molen oefen je wat woorden betekenen, en woorden die hetzelfde of juist het tegenovergestelde betekenen.',
+    lezen: 'In de hooischuur lees je korte verhalen en teksten. Daarna beantwoord je vragen. Je mag de tekst zo vaak teruglezen als je wilt.',
+    snel: 'Bij de tractorschuur oefen je snel lezen. Flitswoorden zie je maar heel even. In de Tractorrace lees je zo veel mogelijk zinnen in één minuut. En bij de Leesminuut lees je hardop een lijst woorden.',
   };
   body.innerHTML = `<div class="einde plek-intro"><img class="groot" src="assets/${p.img}.webp" alt="">
     <h3>${p.naam}</h3><p>${LISA[k]}</p>
-    <div class="knoppen"><button class="knop knop-oranje" id="plek-start">${p.klus}</button>${k === 'tafels' ? `<button class="knop knop-licht" id="btn-race">Eierrace${st.raceRecord ? ` <span class="klein">· record ${st.raceRecord}</span>` : ''}</button>` : ''}</div></div>`;
+    <div class="knoppen"><button class="knop knop-oranje" id="plek-start">${p.klus}</button>${k === 'snel' ? `<button class="knop knop-licht" id="btn-tractor">Tractorrace${st.trRecord ? ` <span class="klein">· record ${st.trRecord}</span>` : ''}</button><button class="knop knop-licht" id="btn-leesmin">Leesminuut</button>` : ''}${k === 'tafels' ? `<button class="knop knop-licht" id="btn-race">Eierrace${st.raceRecord ? ` <span class="klein">· record ${st.raceRecord}</span>` : ''}</button>` : ''}</div></div>`;
   $('#plek-start').addEventListener('click', () => startBestelling(k));
   if (k === 'tafels') $('#btn-race').addEventListener('click', () => startRace());
+  if (k === 'snel') { $('#btn-tractor').addEventListener('click', () => startTractor()); $('#btn-leesmin').addEventListener('click', () => startLeesminuut()); }
   $('#plek-start').focus();
 }
 
@@ -911,7 +1145,13 @@ function maakKlussen() {
     const dagen = o.laatst ? Math.min(7, dagNr() - o.laatst) : 5;
     return (1 - recent) * 2 + dagen * .4 + Math.random() * 1.2;
   };
-  const lijst = keys.map(k => [k, score(k)]).sort((a, b) => b[1] - a[1]).slice(0, KLUS_AANTAL).map(x => x[0]);
+  const rang = l => l.map(k => [k, score(k)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const taal = rang(keys.filter(k => TAAL_KEYS.includes(k))), reken = rang(keys.filter(k => !TAAL_KEYS.includes(k)));
+  const nT = taal.length ? Math.floor(KLUS_AANTAL / 2) : 0;
+  const gekozen = reken.slice(0, KLUS_AANTAL - nT).concat(taal.slice(0, nT));
+  // afwisselen: rekenen, taal, rekenen, taal
+  const lijst = []; const rr = gekozen.filter(k => !TAAL_KEYS.includes(k)), tt = gekozen.filter(k => TAAL_KEYS.includes(k));
+  while (rr.length || tt.length) { if (rr.length) lijst.push(rr.shift()); if (tt.length) lijst.push(tt.shift()); }
   st.klussen = { dag: vandaag(), lijst, klaar: [], beloond: false };
   bewaarNu();
 }
@@ -968,8 +1208,17 @@ function start() {
     st.mist = s.mi.split('').map(x => x === '1');
     st.orders = s.o || []; st.groeiTotaal = s.gt || 0; st.tafels = Object.assign(st.tafels, s.n || {});
     st.raceRecord = s.rr || 0; st.introGezien = !!s.i; st.ordersKlaar = s.k || 0;
-    if (s.od) REKEN_KEYS.forEach(k => { if (s.od[k]) st.ond[k] = Object.assign(nieuwOnd(), s.od[k]); });
-    st.klussen = s.kb || null;
+    if (s.od) REKEN_KEYS.forEach(k => {
+      const x = s.od[k]; if (!x) return;
+      if (!Array.isArray(x)) { st.ond[k] = Object.assign(nieuwOnd(), x); return; }
+      const o = nieuwOnd();
+      [o.niv, , o.reeks, o.start, o.laatst, o.goed, o.tot] = x;
+      o.hist = [...String(x[1] || '')].map(Number);
+      if (x[7]) o.flitsMs = x[7];
+      String(x[8] || '').split('|').filter(Boolean).forEach(f => { const [a, b] = f.split(':'); o.fouten[a] = +b; });
+      st.ond[k] = o;
+    });
+    st.klussen = s.kb || null; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
   } else beginVeld();
   // testmogelijkheid: ?niveau=M7 (komt later in het ouderscherm)
   const nq = (q.get('niveau') || '').toUpperCase();
@@ -983,7 +1232,7 @@ function start() {
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
-  vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort } : null,
+  vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
 
 start();
