@@ -1,0 +1,830 @@
+/* De Mistvallei — stap 1: speelveld, samenvoegen, energie en het kippenhok (tafels) */
+(() => {
+'use strict';
+
+const KOL = 7, RIJ = 8, N = KOL * RIJ;
+const NIVEAUS = ['M5', 'E5', 'M6', 'E6', 'M7', 'E7'];
+const SPELER = 'Tijs';
+
+/* ---------- voorwerpen ---------- */
+const KETENS = {
+  zaad: { max: 5, namen: ['zaadje', 'spruitje', 'tarweplant', 'tarweschoof', 'gouden schoof'] },
+  kip:  { max: 5, namen: ['ei', 'kuiken', 'kip', 'haan', 'gouden kip'] },
+  munt: { max: 5, namen: ['koperen munt', 'zilveren munten', 'gouden munten', 'muntenbuidel', 'schatkist'] },
+};
+const MUNTWAARDE = [1, 3, 10, 30, 100];
+const VAST = {
+  rots:   { tik: 2, geeft: 'steen', naam: 'rots' },
+  stronk: { tik: 2, geeft: 'hout', naam: 'boomstronk' },
+  struik: { tik: 1, geeft: null, naam: 'braamstruik' },
+};
+function img(d) {
+  if (!d) return '';
+  if (KETENS[d.t]) return `assets/${d.t}${d.lv}.webp`;
+  return `assets/${d.t}.webp`;
+}
+function zelfde(a, b) { return a && b && a.t === b.t && (a.lv || 0) === (b.lv || 0) && KETENS[a.t]; }
+
+/* ---------- opslag (één functionele cookie op dit apparaat) ---------- */
+const COOKIE = 'mistvallei_' + SPELER.toLowerCase();
+function pad() { const p = location.pathname; return p.slice(0, p.lastIndexOf('/') + 1) || '/'; }
+function laad() {
+  try {
+    const c = document.cookie.split('; ').find(x => x.startsWith(COOKIE + '='));
+    if (!c) return null;
+    const s = JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)));
+    if (!s || s.v !== 1) return null;
+    return s;
+  } catch (e) { return null; }
+}
+/* ---------- toestand ---------- */
+const st = {
+  energie: 6, munten: 0, hout: 0, steen: 0,
+  veld: new Array(N).fill(null), mist: new Array(N).fill(false),
+  orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
+  tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
+  raceRecord: 0, introGezien: false,
+};
+
+/* compacte codering voor het veld */
+function codeer(d) {
+  if (!d) return '';
+  const map = { zaad: 'z', kip: 'k', munt: 'm', rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K' };
+  return map[d.t] + (d.lv || '') + (d.tik ? '.' + d.tik : '');
+}
+function decodeer(c) {
+  if (!c) return null;
+  const map = { z: 'zaad', k: 'kip', m: 'munt', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist' };
+  const [kop, tik] = c.split('.');
+  const t = map[kop[0]]; if (!t) return null;
+  const d = { t };
+  if (kop.length > 1) d.lv = +kop.slice(1);
+  if (tik) d.tik = +tik;
+  return d;
+}
+function bewaarNu() {
+  try {
+    const s = {
+      v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
+      b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
+      o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
+    };
+    document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(s))}; max-age=${60 * 60 * 24 * 400}; path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  } catch (e) {}
+}
+
+function beginVeld() {
+  const v = new Array(N).fill(null);
+  const zet = (r, k, d) => { v[r * KOL + k] = d; };
+  zet(3, 3, { t: 'zaadzak' });
+  zet(2, 2, { t: 'zaad', lv: 1 }); zet(2, 4, { t: 'zaad', lv: 1 });
+  zet(4, 2, { t: 'kip', lv: 1 }); zet(4, 4, { t: 'kip', lv: 1 });
+  zet(1, 3, { t: 'munt', lv: 1 });
+  zet(0, 0, { t: 'rots' }); zet(0, 6, { t: 'stronk' }); zet(1, 6, { t: 'struik' });
+  zet(4, 0, { t: 'struik' }); zet(3, 6, { t: 'rots' });
+  // onder de mist (rij 5-7)
+  zet(5, 1, { t: 'stronk' }); zet(5, 5, { t: 'rots' }); zet(6, 3, { t: 'kist' });
+  zet(6, 0, { t: 'struik' }); zet(7, 2, { t: 'rots' }); zet(7, 6, { t: 'stronk' }); zet(6, 6, { t: 'kip', lv: 2 });
+  st.veld = v;
+  st.mist = v.map((_, i) => Math.floor(i / KOL) >= 5);
+}
+
+const MIST_VLAKKEN = [ // volgorde waarin de mist optrekt
+  [35, 36, 37, 38], [39, 40, 41, 42, 43], [44, 45, 46, 47], [48, 49, 50, 51, 52], [53, 54, 55],
+];
+const GROEI_PER_VLAK = 15;
+
+/* ---------- geluid (in de browser gemaakt) ---------- */
+let ac = null;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
+function toon(f, dur = .12, type = 'sine', vol = .18, glij = 0, wacht = 0) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + wacht;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (glij) o.frequency.exponentialRampToValueAtTime(f * glij, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+const geluid = {
+  plop: () => toon(420, .12, 'sine', .2, 1.8),
+  samen: () => { toon(523, .12, 'triangle', .2); toon(659, .12, 'triangle', .2, 1, .08); toon(784, .2, 'triangle', .2, 1, .16); },
+  tik: () => toon(180, .08, 'square', .08, .7),
+  goed: () => { toon(660, .1, 'triangle', .2); toon(990, .18, 'triangle', .2, 1, .09); },
+  bijna: () => toon(300, .2, 'sine', .14, .85),
+  munt: () => { toon(1200, .07, 'square', .07); toon(1600, .12, 'square', .07, 1, .06); },
+  kist: () => { toon(330, .1, 'sawtooth', .08, 1.5); toon(660, .25, 'triangle', .18, 1, .1); },
+};
+
+/* ---------- DOM ---------- */
+const $ = s => document.querySelector(s);
+const veldEl = $('#veld');
+const vakken = [];
+function bouwVeld() {
+  veldEl.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const v = document.createElement('div');
+    v.className = 'vak'; v.dataset.i = i;
+    veldEl.appendChild(v); vakken.push(v);
+  }
+}
+function tekenVak(i, nieuw = false) {
+  const v = vakken[i], d = st.veld[i];
+  v.classList.toggle('mist', st.mist[i]);
+  let html = '';
+  if (d) {
+    html = `<img class="ding${nieuw ? ' nieuw' : ''}" src="${img(d)}" alt="${naamVan(d)}" draggable="false">`;
+    if (KETENS[d.t]) html += `<span class="niveau-stip">${d.lv}</span>`;
+    if (VAST[d.t] && VAST[d.t].tik > 1 && d.tik) html += `<span class="tik-balk"><i style="width:${(d.tik / VAST[d.t].tik) * 100}%"></i></span>`;
+  }
+  v.innerHTML = html;
+  v.setAttribute('aria-label', st.mist[i] ? 'mist' : d ? naamVan(d) : 'leeg vak');
+}
+function naamVan(d) {
+  if (KETENS[d.t]) return KETENS[d.t].namen[d.lv - 1];
+  if (VAST[d.t]) return VAST[d.t].naam;
+  return { zaadzak: 'zaadzak', kist: 'voorraadkist' }[d.t] || d.t;
+}
+function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenRecord(); }
+function tekenVoorraad() {
+  $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
+  $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
+}
+function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
+function tekenRecord() { $('#race-record').textContent = st.raceRecord ? `· record ${st.raceRecord}` : ''; }
+
+/* ---------- Lisa ---------- */
+function lisa(tekst, knoppen = []) {
+  $('#lisa-tekst').textContent = tekst;
+  const k = $('#lisa-knoppen'); k.innerHTML = '';
+  knoppen.forEach(([label, fn, cls]) => {
+    const b = document.createElement('button'); b.className = 'knop knop-klein ' + (cls || 'knop-licht'); b.textContent = label;
+    b.addEventListener('click', fn); k.appendChild(b);
+  });
+}
+const INTRO = [
+  `Hoi ${SPELER}! Ik ben boerin Lisa, en dit is Kees, mijn ekster. Welkom in de Mistvallei.`,
+  'Vroeger was de vallei groot. Toen kwam de mist en verdween bijna alles. Maar als we slim werken, trekt de mist weer op.',
+  'Sleep drie dezelfde dingen bij elkaar, dan worden ze samen iets beters. Drie zaadjes worden een spruitje. Met vijf krijg je er zelfs twee.',
+  'Tik op de zaadzak voor nieuwe zaadjes. Dat kost energie. Energie verdien je in het kippenhok, met tafelsommen. Laten we beginnen!',
+];
+function speelIntro(n = 0) {
+  if (n >= INTRO.length) { st.introGezien = true; bewaarNu(); lisa(standaardTip()); return; }
+  lisa(INTRO[n], [[n < INTRO.length - 1 ? 'Verder' : 'Aan de slag', () => speelIntro(n + 1), 'knop-groen']]);
+}
+function standaardTip() {
+  if (st.energie <= 0) return 'Je energie is op. Ga naar het kippenhok en verdien nieuwe energie met tafelsommen.';
+  const tips = [
+    'Tik op een rots of boomstronk om hem op te ruimen. Dat levert steen of hout op.',
+    'Kijk bij de bestellingen wat de buren willen hebben.',
+    'Tik op een munt om hem in je beurs te doen. Of voeg eerst drie munten samen, dan zijn ze meer waard.',
+    'Hoe meer sommen je goed hebt, hoe meer de mist optrekt.',
+    'Een kip of haan kan ook eieren leggen. Tik er maar eens op.',
+  ];
+  return tips[Math.floor(Math.random() * tips.length)];
+}
+
+/* ---------- veld-logica ---------- */
+function buren(i) {
+  const r = Math.floor(i / KOL), k = i % KOL, out = [];
+  if (r > 0) out.push(i - KOL); if (r < RIJ - 1) out.push(i + KOL);
+  if (k > 0) out.push(i - 1); if (k < KOL - 1) out.push(i + 1);
+  return out;
+}
+function vrijVakBij(i) {
+  // dichtstbijzijnde lege, niet-mistige plek (breedte-eerst)
+  const gezien = new Set([i]), rij = [i];
+  while (rij.length) {
+    const x = rij.shift();
+    if (!st.veld[x] && !st.mist[x] && x !== i) return x;
+    for (const b of buren(x)) if (!gezien.has(b)) { gezien.add(b); rij.push(b); }
+  }
+  return -1;
+}
+function groep(start, soort) {
+  const uit = [], gezien = new Set([start]), rij = [start];
+  while (rij.length) {
+    const x = rij.shift();
+    if (!st.mist[x] && zelfde(st.veld[x], soort)) {
+      uit.push(x);
+      for (const b of buren(x)) if (!gezien.has(b)) { gezien.add(b); rij.push(b); }
+    }
+  }
+  return uit;
+}
+function plaats(i, d) { st.veld[i] = d; tekenVak(i, true); }
+
+function probeerSamen(doel, extra = 0, soortExtra = null) {
+  const d = st.veld[doel] || soortExtra;
+  if (!d || !KETENS[d.t] || d.lv >= KETENS[d.t].max) return false;
+  const g = st.veld[doel] ? groep(doel, d) : [];
+  const n = g.length + extra;
+  if (n < 3) return false;
+  const vijftallen = Math.floor(n / 5), drietallen = Math.floor((n % 5) / 3);
+  const verbruik = vijftallen * 5 + drietallen * 3;
+  const nieuw = vijftallen * 2 + drietallen;
+  const gesorteerd = g.slice().sort((a, b) => afstand(a, doel) - afstand(b, doel));
+  const weg = gesorteerd.slice(0, verbruik - extra);
+  weg.forEach(x => { st.veld[x] = null; tekenVak(x); });
+  const plekken = [doel, ...weg.filter(x => x !== doel)];
+  const nieuwSoort = { t: d.t, lv: d.lv + 1 };
+  for (let j = 0; j < nieuw; j++) plaats(plekken[j], { ...nieuwSoort });
+  geluid.samen();
+  if (nieuwSoort.lv === KETENS[d.t].max) lisa(`Wauw, een ${KETENS[d.t].namen[nieuwSoort.lv - 1]}! Mooier wordt het niet.`);
+  setTimeout(() => { if (probeerSamen(doel)) { tekenOrders(); bewaarNu(); } }, 300);
+  tekenOrders(); bewaarNu();
+  return true;
+}
+function afstand(a, b) { return Math.abs(Math.floor(a / KOL) - Math.floor(b / KOL)) + Math.abs(a % KOL - b % KOL); }
+
+function geenEnergie() {
+  bonk('#pil-energie'); geluid.bijna();
+  lisa('Je energie is op. In het kippenhok verdien je nieuwe energie met tafelsommen.', [['Naar het kippenhok', () => startBestelling(), 'knop-oranje']]);
+}
+
+function tik(i) {
+  if (st.mist[i]) { lisa('Daar ligt nog mist. Hoe meer sommen je goed maakt, hoe meer de mist optrekt.'); return; }
+  const d = st.veld[i]; if (!d) return;
+  if (d.t === 'zaadzak' || (d.t === 'kip' && d.lv >= 3)) {
+    if (st.energie <= 0) return geenEnergie();
+    const plek = vrijVakBij(i);
+    if (plek < 0) { lisa('Het veld is vol. Voeg eerst dingen samen of lever een bestelling.'); return; }
+    st.energie--; tekenVoorraad();
+    const kans = d.t === 'kip' ? (d.lv >= 5 ? 2 : 1) : (Math.random() < .15 ? 2 : 1);
+    plaats(plek, d.t === 'zaadzak' ? { t: 'zaad', lv: kans } : { t: 'kip', lv: kans });
+    geluid.plop(); wiebel(i); bewaarNu(); tekenOrders();
+    if (st.energie === 0) setTimeout(() => lisa('Dat was je laatste energie. Tijd voor het kippenhok!', [['Naar het kippenhok', () => startBestelling(), 'knop-oranje']]), 400);
+    return;
+  }
+  if (VAST[d.t]) {
+    if (st.energie <= 0) return geenEnergie();
+    st.energie--; d.tik = (d.tik || 0) + 1; geluid.tik(); wiebel(i);
+    if (d.tik >= VAST[d.t].tik) {
+      const geeft = VAST[d.t].geeft;
+      st.veld[i] = null;
+      if (geeft) { st[geeft] += 2; bonk('#v-' + geeft); vlieg(vakken[i], `assets/${geeft}.webp`, '#v-' + geeft); }
+      else if (Math.random() < .6) { st.veld[i] = { t: 'zaad', lv: 1 }; }
+      tekenVak(i, true);
+    } else tekenVak(i);
+    tekenVoorraad(); bewaarNu();
+    return;
+  }
+  if (d.t === 'kist') {
+    st.veld[i] = null; tekenVak(i);
+    const inhoud = kistInhoud();
+    let plek = i;
+    inhoud.forEach((x, n) => {
+      const p = n === 0 ? i : vrijVakBij(plek);
+      if (p >= 0) { plaats(p, x); plek = p; }
+    });
+    geluid.kist(); tekenOrders(); bewaarNu();
+    return;
+  }
+  if (d.t === 'munt') {
+    const w = MUNTWAARDE[d.lv - 1];
+    st.veld[i] = null; tekenVak(i); st.munten += w;
+    vlieg(vakken[i], img(d), '#v-munten'); geluid.munt(); bonk('#v-munten'); tekenVoorraad(); bewaarNu();
+    if (st.munten >= 20 && !st._muntTip) { st._muntTip = 1; lisa('Spaar je munten goed. Straks kun je er in de vallei dingen mee bouwen.'); }
+    return;
+  }
+  wiebel(i);
+}
+function kistInhoud() {
+  const opties = [{ t: 'zaad', lv: 1 }, { t: 'zaad', lv: 1 }, { t: 'kip', lv: 1 }, { t: 'kip', lv: 1 }, { t: 'munt', lv: 1 }, { t: 'zaad', lv: 2 }];
+  const uit = [];
+  for (let n = 0; n < 3; n++) uit.push({ ...opties[Math.floor(Math.random() * opties.length)] });
+  return uit;
+}
+function wiebel(i) { const el = vakken[i].querySelector('.ding'); if (el) { el.classList.remove('wiebel', 'nieuw'); void el.offsetWidth; el.classList.add('wiebel'); } }
+function vlieg(vanEl, src, naarSel) {
+  const a = vanEl.getBoundingClientRect(), b = document.querySelector(naarSel).getBoundingClientRect();
+  const v = document.createElement('img'); v.src = src; v.className = 'vlieger';
+  v.style.left = (a.left + a.width / 2 - 17) + 'px'; v.style.top = (a.top + a.height / 2 - 17) + 'px';
+  $('#vliegers').appendChild(v);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    v.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(.6)`;
+    v.style.opacity = '.4';
+  }));
+  setTimeout(() => v.remove(), 800);
+}
+function zetOpVeld(d, voorkeur) {
+  const start = voorkeur != null ? voorkeur : 24;
+  const p = (!st.veld[start] && !st.mist[start]) ? start : vrijVakBij(start);
+  if (p >= 0) { plaats(p, d); return p; }
+  return -1;
+}
+
+/* ---------- slepen ---------- */
+let sleep = null;
+const kloon = $('#sleep-kloon');
+veldEl.addEventListener('pointerdown', e => {
+  const v = e.target.closest('.vak'); if (!v) return;
+  audio();
+  const i = +v.dataset.i;
+  sleep = { i, x: e.clientX, y: e.clientY, bezig: false, id: e.pointerId };
+  v.classList.add('actief');
+});
+window.addEventListener('pointermove', e => {
+  if (!sleep || e.pointerId !== sleep.id) return;
+  const d = st.veld[sleep.i];
+  if (!sleep.bezig) {
+    if (Math.hypot(e.clientX - sleep.x, e.clientY - sleep.y) < 8) return;
+    if (!d || st.mist[sleep.i] || VAST[d.t]) return; // vaste dingen kun je niet slepen
+    sleep.bezig = true;
+    const r = vakken[sleep.i].getBoundingClientRect();
+    kloon.style.width = r.width + 'px'; kloon.style.height = r.height + 'px';
+    kloon.innerHTML = `<img src="${img(d)}" alt="">`; kloon.style.display = 'block';
+    vakken[sleep.i].classList.add('verberg');
+    if (KETENS[d.t]) for (let j = 0; j < N; j++) if (j !== sleep.i && !st.mist[j] && zelfde(st.veld[j], d)) vakken[j].classList.add('match');
+  }
+  kloon.style.left = e.clientX + 'px'; kloon.style.top = e.clientY + 'px';
+  vakken.forEach(v => v.classList.remove('doel'));
+  const onder = vakOnder(e.clientX, e.clientY);
+  if (onder >= 0 && onder !== sleep.i) vakken[onder].classList.add('doel');
+});
+function vakOnder(x, y) {
+  const el = document.elementFromPoint(x, y); const v = el && el.closest && el.closest('.vak');
+  return v ? +v.dataset.i : -1;
+}
+function eindSleep(e) {
+  if (!sleep || (e && e.pointerId !== sleep.id)) return;
+  const s = sleep; sleep = null;
+  vakken.forEach(v => v.classList.remove('doel', 'match', 'verberg', 'actief'));
+  kloon.style.display = 'none';
+  if (!s.bezig) { if (e && e.type === 'pointerup') tik(s.i); return; }
+  const naar = e ? vakOnder(e.clientX, e.clientY) : -1;
+  if (naar < 0 || naar === s.i) return;
+  verplaats(s.i, naar);
+}
+window.addEventListener('pointerup', eindSleep);
+window.addEventListener('pointercancel', eindSleep);
+
+function verplaats(van, naar) {
+  if (st.mist[naar]) { lisa('Daar ligt nog mist. Daar kun je nog niets neerzetten.'); return; }
+  const a = st.veld[van], b = st.veld[naar];
+  if (b && VAST[b.t]) { lisa(`Er staat een ${VAST[b.t].naam} in de weg. Tik erop om hem op te ruimen.`); return; }
+  if (b && zelfde(a, b)) {
+    if (b.lv >= KETENS[b.t].max) { lisa('Dit is al het allermooiste. Verder kan het niet.'); return; }
+    st.veld[van] = null; tekenVak(van);
+    if (probeerSamen(naar, 1)) return;
+    st.veld[van] = a; tekenVak(van);
+    lisa('Je hebt er drie nodig om samen te voegen. Zoek er nog eentje bij.');
+    wiebel(naar); return;
+  }
+  st.veld[naar] = a; st.veld[van] = b || null;
+  tekenVak(van); tekenVak(naar);
+  geluid.plop();
+  const samen = probeerSamen(naar);
+  if (b && st.veld[van]) probeerSamen(van);
+  if (!samen) { tekenOrders(); bewaarNu(); }
+}
+
+/* ---------- bestellingen van de buren ---------- */
+const BUREN = [
+  { naam: 'Buurvrouw Fatma', kleur: '#d1653f' }, { naam: 'Bakker Mees', kleur: '#b8860b' },
+  { naam: 'Opa Sjors', kleur: '#5b7fb5' }, { naam: 'Juf Noor', kleur: '#8a5bb5' }, { naam: 'Molenaar Jip', kleur: '#3f9a7a' },
+];
+function nieuweOrder() {
+  const bezet = st.orders.map(o => o.b);
+  const vrij = BUREN.map((_, k) => k).filter(k => !bezet.includes(k));
+  const buur = kies(vrij.length ? vrij : BUREN.map((_, k) => k));
+  const stap = Math.min(st.ordersKlaar, 12);
+  const maxLv = stap < 3 ? 2 : stap < 7 ? 3 : 4;
+  const items = [];
+  const aantal = Math.random() < .5 ? 1 : 2;
+  for (let n = 0; n < aantal; n++) {
+    const t = Math.random() < .55 ? 'zaad' : 'kip';
+    const lv = 2 + Math.floor(Math.random() * (maxLv - 1));
+    const zelf = items.find(x => x.t === t && x.lv === lv);
+    if (zelf) zelf.n++; else items.push({ t, lv, n: 1 });
+  }
+  const waarde = items.reduce((s, x) => s + x.n * Math.pow(3, x.lv - 1), 0);
+  const muntLv = waarde >= 18 ? 3 : waarde >= 6 ? 2 : 1;
+  return { b: buur, items, m: muntLv };
+}
+function telOpVeld(t, lv) { let n = 0; for (let i = 0; i < N; i++) if (!st.mist[i] && st.veld[i] && st.veld[i].t === t && st.veld[i].lv === lv) n++; return n; }
+function orderKlaar(o) { return o.items.every(x => telOpVeld(x.t, x.lv) >= x.n); }
+function tekenOrders() {
+  while (st.orders.length < 3) st.orders.push(nieuweOrder());
+  const wrap = $('#orders'); wrap.innerHTML = '';
+  st.orders.forEach((o, idx) => {
+    const buur = BUREN[o.b]; const klaar = orderKlaar(o);
+    const el = document.createElement('div'); el.className = 'order' + (klaar ? ' klaar' : '');
+    el.innerHTML = `<div class="order-buur" style="background:${buur.kleur}">${buur.naam.split(' ')[1][0]}</div>
+      <div class="order-mid"><div class="order-naam">${buur.naam}</div><div class="order-items">${o.items.map(x => {
+        const heb = Math.min(telOpVeld(x.t, x.lv), x.n);
+        return `<div class="order-item${heb >= x.n ? ' heb' : ''}" title="${KETENS[x.t].namen[x.lv - 1]}"><img src="assets/${x.t}${x.lv}.webp" alt="${KETENS[x.t].namen[x.lv - 1]}"><span>${heb}/${x.n}</span></div>`;
+      }).join('')}</div></div>
+      <div class="order-beloning"><img src="assets/munt${o.m}.webp" alt="">${MUNTWAARDE[o.m - 1]}</div>`;
+    const b = document.createElement('button'); b.className = 'knop knop-groen knop-klein'; b.textContent = 'Lever'; b.disabled = !klaar;
+    b.addEventListener('click', () => lever(idx));
+    el.appendChild(b); wrap.appendChild(el);
+  });
+}
+function lever(idx) {
+  const o = st.orders[idx]; if (!orderKlaar(o)) return;
+  let laatste = 24;
+  o.items.forEach(x => {
+    let nodig = x.n;
+    for (let i = 0; i < N && nodig > 0; i++) if (!st.mist[i] && st.veld[i] && st.veld[i].t === x.t && st.veld[i].lv === x.lv) { st.veld[i] = null; tekenVak(i); nodig--; laatste = i; }
+  });
+  zetOpVeld({ t: 'munt', lv: o.m }, laatste);
+  st.ordersKlaar++;
+  st.orders.splice(idx, 1, nieuweOrder());
+  geluid.munt();
+  lisa(`${BUREN[o.b].naam} is er blij mee! Tik op de munt om hem in je beurs te doen.`);
+  tekenOrders(); bewaarNu();
+}
+
+/* ---------- mist ---------- */
+function tekenMist() {
+  const vlak = Math.floor(st.groeiTotaal / GROEI_PER_VLAK);
+  const rest = st.groeiTotaal % GROEI_PER_VLAK;
+  $('.mist-kaart').classList.toggle('weg', vlak >= MIST_VLAKKEN.length);
+  if (vlak >= MIST_VLAKKEN.length) { $('#mist-tekst').textContent = 'Dit stuk is helemaal vrij!'; $('#mist-balk').style.width = '100%'; return; }
+  $('#mist-tekst').textContent = `nog ${GROEI_PER_VLAK - rest} goede sommen`;
+  $('#mist-balk').style.width = (rest / GROEI_PER_VLAK * 100) + '%';
+}
+function groei(n) {
+  const voor = Math.floor(st.groeiTotaal / GROEI_PER_VLAK);
+  st.groeiTotaal += n;
+  const na = Math.floor(st.groeiTotaal / GROEI_PER_VLAK);
+  const nieuwVrij = [];
+  for (let v = voor; v < Math.min(na, MIST_VLAKKEN.length); v++) MIST_VLAKKEN[v].forEach(i => { if (st.mist[i]) { st.mist[i] = false; nieuwVrij.push(i); } });
+  return nieuwVrij;
+}
+function toonMistWeg(lijst) {
+  if (!lijst.length) return;
+  lijst.forEach(i => { tekenVak(i); const v = vakken[i]; v.classList.add('mist', 'mist-weg'); setTimeout(() => { v.classList.remove('mist', 'mist-weg'); tekenVak(i); }, 1400); });
+  lisa('Kijk, de mist trekt op! Er is een nieuw stukje vallei vrijgekomen.');
+}
+
+/* ======================================================================
+   HET KIPPENHOK — tafels en delen, met een verborgen niveau (M5 t/m E7)
+   ====================================================================== */
+const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const kies = l => l[Math.floor(Math.random() * l.length)];
+const fmt = n => String(n).replace('.', ',');
+
+const SOORTEN_PER_NIVEAU = [
+  /* M5 */ ['eieren', 'keer', 'keer', 'ontbreekt', 'verdeel'],
+  /* E5 */ ['eieren', 'keer', 'keer', 'ontbreekt', 'deel', 'verdeel'],
+  /* M6 */ ['keer', 'deel', 'tientallen', 'ontbreekt', 'eieren'],
+  /* E6 */ ['keer2', 'deel2', 'rest', 'tientallen', 'keer'],
+  /* M7 */ ['keer3', 'deel3', 'nullen', 'rest', 'keer2'],
+  /* E7 */ ['komma', 'keer3', 'deel4', 'nullen', 'deel3'],
+];
+function tafelsVoorNiveau(niv) { return niv === 0 ? [2, 3, 4, 5, 10, 1, 2, 5, 10] : [2, 3, 4, 5, 6, 7, 8, 9, 10, 6, 7, 8, 9]; }
+
+function maakVraag(niv, soort, makkelijker = false) {
+  const tf = makkelijker ? [2, 5, 10, 3, 4] : tafelsVoorNiveau(niv);
+  const a = r(makkelijker ? 2 : 2, makkelijker ? 6 : 10), b = kies(tf);
+  switch (soort) {
+    case 'eieren': {
+      const doos = makkelijker ? kies([2, 5, 10]) : kies(niv === 0 ? [2, 3, 4, 5, 10] : [4, 6, 8, 10, 3, 5]);
+      const n = r(2, makkelijker ? 5 : 8);
+      return { soort, tekst: `${kies(['Opa Sjors', 'Bakker Mees', 'Buurvrouw Fatma'])} wil ${n} doosjes eieren. In elk doosje passen ${doos} eieren. Hoeveel eieren zijn dat samen?`,
+        som: `${n} × ${doos} =`, ant: n * doos, plaatje: { type: 'doosjes', n, per: doos }, uitleg: uitlegKeer(n, doos) };
+    }
+    case 'keer': return { soort, som: `${a} × ${b} =`, ant: a * b, plaatje: { type: 'doosjes', n: a, per: b }, uitleg: uitlegKeer(a, b) };
+    case 'ontbreekt': {
+      const p = makkelijker ? kies([2, 5, 10]) : b, q = r(2, makkelijker ? 6 : 10);
+      return { soort, som: `… × ${p} = ${p * q}`, ant: q, vraagVorm: 'ontbreekt', p, q,
+        plaatje: { type: 'doosjes', n: q, per: p }, uitleg: `Welk getal keer ${p} is ${p * q}? Tel in sprongen van ${p}: ${sprongen(p, q)}. Dat zijn ${q} sprongen, dus ${q} × ${p} = ${p * q}.` };
+    }
+    case 'verdeel': {
+      const mand = makkelijker ? kies([2, 5]) : kies([2, 3, 4, 5]), per = r(2, makkelijker ? 5 : 8);
+      return { soort, tekst: `Lisa heeft ${mand * per} eieren. Ze verdeelt ze eerlijk over ${mand} mandjes. Hoeveel eieren komen er in elk mandje?`,
+        som: `${mand * per} : ${mand} =`, ant: per, plaatje: { type: 'mandjes', totaal: mand * per, mand }, uitleg: `Leg steeds één ei in elk mandje, tot ze op zijn. Of denk aan de tafel van ${mand}: ${per} × ${mand} = ${mand * per}. Dus komen er ${per} in elk mandje.` };
+    }
+    case 'deel': {
+      const p = makkelijker ? kies([2, 5, 10]) : b, q = r(2, makkelijker ? 6 : 10);
+      return { soort, som: `${p * q} : ${p} =`, ant: q, plaatje: { type: 'doosjes', n: q, per: p }, uitleg: `${p * q} : ${p} betekent: hoe vaak past ${p} in ${p * q}? Denk aan de tafel van ${p}: ${q} × ${p} = ${p * q}. Dus ${p * q} : ${p} = ${q}.` };
+    }
+    case 'tientallen': {
+      if (Math.random() < .5) { const x = r(2, 9), y = r(2, 9) * 10; return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `${x} × ${y} is ${x} × ${y / 10} tientallen. ${x} × ${y / 10} = ${x * y / 10}, dus ${x * y / 10} tientallen = ${x * y}.` }; }
+      const x = r(2, 9), y = r(2, 9); return { soort, som: `${x * y * 10} : ${x} =`, ant: y * 10, uitleg: `Denk zonder de nul: ${x * y} : ${x} = ${y}. Er stonden tientallen, dus het antwoord is ${y * 10}.` };
+    }
+    case 'keer2': { const x = r(12, 19), y = r(3, 9); return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `Splits ${x} in 10 en ${x - 10}. 10 × ${y} = ${10 * y} en ${x - 10} × ${y} = ${(x - 10) * y}. Samen ${x * y}.` }; }
+    case 'deel2': { const y = kies([2, 3, 4, 5, 6]), q = r(11, 19); const x = y * q; return { soort, som: `${x} : ${y} =`, ant: q, uitleg: `Splits ${x} in ${y * 10} en ${x - y * 10}. ${y * 10} : ${y} = 10 en ${x - y * 10} : ${y} = ${q - 10}. Samen ${q}.` }; }
+    case 'rest': {
+      const doos = kies([4, 6, 8, 5]), vol = r(3, 9), over = r(1, doos - 1), tot = doos * vol + over;
+      return { soort, tekst: `Er liggen ${tot} eieren. In een doosje passen er ${doos}. Hoeveel doosjes kun je helemaal vol maken?`, som: `${tot} : ${doos} = … rest …`, ant: vol,
+        uitleg: `${vol} × ${doos} = ${vol * doos}, dat past. ${vol + 1} × ${doos} = ${(vol + 1) * doos}, dat is te veel. Er blijven ${over} eieren over. Dus ${vol} volle doosjes.` };
+    }
+    case 'keer3': { const x = kies([12, 15, 25, 11, 14, 21]), y = kies([12, 13, 15, 16, 24, 25]); return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `Splits ${y} in ${Math.floor(y / 10) * 10} en ${y % 10}. ${x} × ${Math.floor(y / 10) * 10} = ${x * Math.floor(y / 10) * 10} en ${x} × ${y % 10} = ${x * (y % 10)}. Samen ${x * y}.` }; }
+    case 'deel3': { const y = kies([3, 4, 6, 7, 8]), q = r(21, 69); const x = y * q; const h = Math.floor(q / 10) * 10; return { soort, som: `${x} : ${y} =`, ant: q, uitleg: `Splits ${x} in ${h * y} en ${x - h * y}. ${h * y} : ${y} = ${h} en ${x - h * y} : ${y} = ${q - h}. Samen ${q}.` }; }
+    case 'nullen': {
+      const x = r(2, 9), y = r(2, 9), nx = kies([10, 100]), ny = kies([10, 100]);
+      const ant = x * nx * y * ny, nul = String(nx).length - 1 + String(ny).length - 1;
+      return { soort, som: `${x * nx} × ${y * ny} =`, ant, uitleg: `Eerst zonder nullen: ${x} × ${y} = ${x * y}. Dan de nullen erachter: dat zijn er ${nul}. Dus ${ant}.` };
+    }
+    case 'komma': {
+      const v = kies([[0.5, kies([8, 12, 14, 18, 22])], [1.5, kies([4, 6, 8, 10])], [2.5, kies([4, 6, 8])], [0.25, kies([8, 12, 16])]]);
+      const ant = v[0] * v[1];
+      const u = v[0] === 0.5 ? `0,5 is de helft. De helft van ${v[1]} is ${ant}.` : v[0] === 0.25 ? `0,25 is een kwart. Een kwart van ${v[1]} is ${ant}.` : `${fmt(v[0])} × ${v[1]} = ${Math.floor(v[0])} × ${v[1]} + de helft van ${v[1]} = ${Math.floor(v[0]) * v[1]} + ${v[1] / 2} = ${ant}.`;
+      return { soort, som: `${fmt(v[0])} × ${v[1]} =`, ant, uitleg: u };
+    }
+    case 'deel4': { const y = kies([20, 30, 40, 60]), q = r(3, 9) * 10; return { soort, som: `${y * q} : ${y} =`, ant: q, uitleg: `Streep bij allebei een nul weg: ${y * q / 10} : ${y / 10} = ${q}. Het antwoord blijft hetzelfde.` }; }
+  }
+}
+function sprongen(p, q) { const l = []; for (let k = 1; k <= q; k++) l.push(k * p); return l.join(', '); }
+function uitlegKeer(a, b) {
+  if (a <= 3 || b <= 2) return `${a} × ${b} betekent ${a} keer ${b}: ${Array(a).fill(b).join(' + ')} = ${a * b}.`;
+  if (a === 5 || b === 5 || a === 10 || b === 10) return `Tel ${a} keer een sprong van ${b}: ${sprongen(b, a)}. Dus ${a} × ${b} = ${a * b}.`;
+  const hulp = a > 5 ? 5 : 2;
+  return `Weet je ${hulp} × ${b}? Dat is ${hulp * b}. Dan nog ${a - hulp} × ${b} = ${(a - hulp) * b} erbij. Samen ${a * b}.`;
+}
+
+/* verborgen niveau: omhoog bij 8 van de laatste 10 goed, omlaag bij 3 of minder van de laatste 8 */
+function registreer(goed) {
+  const t = st.tafels;
+  t.hist.push(goed ? 1 : 0); if (t.hist.length > 10) t.hist.shift();
+  const som = t.hist.reduce((a, b) => a + b, 0);
+  if (t.hist.length >= 10 && som >= 8 && t.niv < NIVEAUS.length - 1) { t.niv++; t.hist = []; return 'omhoog'; }
+  if (t.hist.length >= 8 && t.hist.slice(-8).reduce((a, b) => a + b, 0) <= 3 && t.niv > (t.start || 0) - 1 && t.niv > 0) { t.niv--; t.hist = []; return 'omlaag'; }
+  return null;
+}
+
+/* ---------- oefenscherm ---------- */
+const oefen = $('#oefen'), body = $('#oefen-body');
+let sessie = null;
+$('#btn-bestelling').addEventListener('click', () => startBestelling());
+$('#btn-race').addEventListener('click', () => startRace());
+$('#oefen-sluit').addEventListener('click', () => sluitOefen());
+
+function openOefen(titel) { $('#oefen-titel').textContent = titel; oefen.hidden = false; document.body.style.overflow = 'hidden'; if (document.activeElement) document.activeElement.blur(); $('.oefen-doos').focus(); }
+function sluitOefen() {
+  if (sessie && sessie.timer) clearInterval(sessie.timer);
+  oefen.hidden = true; document.body.style.overflow = ''; sessie = null;
+  lisa(standaardTip()); tekenAlles(); bewaarNu();
+}
+
+function startBestelling() {
+  audio();
+  sessie = { soort: 'bestelling', nr: 0, totaal: 6, uitslag: [], energie: 0, nuMakkelijker: null };
+  openOefen('Eierbestelling'); volgendeVraag();
+}
+function kiesSoort() {
+  const lijst = SOORTEN_PER_NIVEAU[st.tafels.niv];
+  // niet twee keer hetzelfde na elkaar
+  let s; let tries = 0;
+  do { s = kies(lijst); tries++; } while (sessie.vorige === s && tries < 5);
+  sessie.vorige = s; return s;
+}
+function volgendeVraag() {
+  if (sessie.nr >= sessie.totaal) return eindeBestelling();
+  let v;
+  if (sessie.nuMakkelijker) { v = maakVraag(st.tafels.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
+  else v = maakVraag(st.tafels.niv, kiesSoort());
+  sessie.vraag = v; sessie.poging = 0; sessie.invoer = '';
+  tekenStatus(); tekenVraag();
+}
+function tekenStatus() {
+  if (sessie.soort === 'race') return;
+  const s = $('#oefen-status'); s.innerHTML = '';
+  for (let k = 0; k < sessie.totaal; k++) {
+    const u = sessie.uitslag[k];
+    s.insertAdjacentHTML('beforeend', `<span class="stip ${u === 1 ? 'goed' : u === 0 ? 'mis' : k === sessie.nr ? 'nu' : ''}"></span>`);
+  }
+}
+function hulpStand(soort) { const h = st.tafels.hulp[soort]; return h == null ? 1 : h; } // 0 = plaatje, 1 = getallen, 2 = kaal
+function tekenVraag() {
+  const v = sessie.vraag;
+  const toonPlaatje = v.plaatje && (hulpStand(v.soort) === 0 || v.makkelijker) && st.tafels.niv <= 2;
+  body.innerHTML = `
+    <div class="vraag-wrap">
+      <div>
+        ${v.tekst && hulpStand(v.soort) < 2 || v.tekst && ['verdeel', 'rest', 'eieren'].includes(v.soort) ? `<p class="vraag-tekst">${v.tekst}</p>` : ''}
+        ${toonPlaatje ? plaatjeHTML(v.plaatje) : ''}
+        ${!v.tekst || !(hulpStand(v.soort) < 2 || ['verdeel', 'rest', 'eieren'].includes(v.soort)) ? `<p class="vraag-tekst klein-instructie">${v.vraagVorm === 'ontbreekt' ? 'Welk getal hoort op de plek van het vraagteken?' : 'Reken uit.'}</p>` : ''}
+        <div class="som" aria-live="polite">${somHTML(v)}</div>
+        <div class="terugkoppeling" id="terug" aria-live="polite"></div>
+      </div>
+      ${toetsenHTML()}
+    </div>`;
+  koppelToetsen();
+}
+function somHTML(v) {
+  const vak = `<span class="antwoord-vak ${sessie.invoer ? '' : 'leeg'}" id="invoer">${sessie.invoer || '?'}</span>`;
+  if (v.vraagVorm === 'ontbreekt') return `${vak} × ${v.p} = ${v.p * v.q}`;
+  if (v.soort === 'rest') return `${v.som.replace(' = … rest …', '')} → ${vak} <span class="klein">volle doosjes</span>`;
+  return `${v.som} ${vak}`;
+}
+function plaatjeHTML(p) {
+  const ei = '<img src="assets/kip1.webp" alt="">';
+  if (p.type === 'doosjes') {
+    if (p.n * p.per > 60) return '';
+    const kol = p.per <= 5 ? p.per : Math.ceil(p.per / 2);
+    return `<div class="plaatje" aria-label="${p.n} doosjes met elk ${p.per} eieren">${Array(p.n).fill(`<div class="doosje" style="grid-template-columns:repeat(${kol},22px)">${ei.repeat(p.per)}</div>`).join('')}</div>`;
+  }
+  if (p.type === 'mandjes') {
+    return `<div class="losse-eieren" aria-label="${p.totaal} eieren">${ei.repeat(p.totaal)}</div>
+      <div class="plaatje">${Array(p.mand).fill('<div class="mandje"></div>').join('')}</div>`;
+  }
+  return '';
+}
+function toetsenHTML() {
+  const t = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="toets" data-t="${n}">${n}</button>`).join('');
+  return `<div class="toetsen">${t}<button class="toets toets-weg" data-t="weg" aria-label="Wis">⌫</button><button class="toets" data-t="0">0</button><button class="toets toets-weg" data-t=",">,</button><button class="toets toets-ok" data-t="ok">Klaar</button></div>`;
+}
+function koppelToetsen() {
+  body.querySelectorAll('.toets').forEach(b => b.addEventListener('click', () => druk(b.dataset.t)));
+}
+function druk(t) {
+  if (!sessie || sessie.wacht || (sessie.soort === 'race' && !sessie.timer)) return;
+  if (t === 'ok') return controleer();
+  if (t === 'weg') sessie.invoer = sessie.invoer.slice(0, -1);
+  else if (sessie.invoer.length < 6) { if (t === ',' && sessie.invoer.includes(',')) return; sessie.invoer += t; }
+  const el = $('#invoer'); if (el) { el.textContent = sessie.invoer || '?'; el.classList.toggle('leeg', !sessie.invoer); }
+}
+window.addEventListener('keydown', e => {
+  if (oefen.hidden) return;
+  if (e.key === 'Escape') return sluitOefen();
+  if (!sessie || !$('.toetsen')) return;
+  if (['Enter', ' ', 'Backspace'].includes(e.key) || /^[0-9,.]$/.test(e.key)) e.preventDefault();
+  if (sessie.wacht && e.key === 'Enter') { const v = $('.terugkoppeling + button'); if (v) v.click(); return; }
+  if (/^[0-9]$/.test(e.key)) druk(e.key);
+  else if (e.key === ',' || e.key === '.') druk(',');
+  else if (e.key === 'Backspace') druk('weg');
+  else if (e.key === 'Enter') druk('ok');
+});
+function waarde(s) { return s === '' ? NaN : Number(s.replace(',', '.')); }
+
+function controleer() {
+  if (sessie.soort === 'race') return controleerRace();
+  const v = sessie.vraag, terug = $('#terug');
+  if (sessie.invoer === '') return;
+  const goed = Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
+  const t = st.tafels;
+  if (goed) {
+    const e = sessie.poging === 0 ? 2 : 1;
+    st.energie += e; sessie.energie += e; groeiNa(1); tekenVoorraad(); bonk('#pil-energie');
+    sessie.uitslag[sessie.nr] = sessie.poging === 0 ? 1 : 0.5;
+    t.reeks++; if (t.reeks >= 3) t.fouten[v.soort] = 0;
+    // hulp afbouwen na 4 goed op rij in deze soort
+    t.goedOpRij = t.goedOpRij || {}; t.goedOpRij[v.soort] = (t.goedOpRij[v.soort] || 0) + 1;
+    if (t.goedOpRij[v.soort] >= 4 && hulpStand(v.soort) < 2) { t.hulp[v.soort] = hulpStand(v.soort) + 1; t.goedOpRij[v.soort] = 0; }
+    const stap = registreer(sessie.poging === 0);
+    geluid.goed();
+    terug.className = 'terugkoppeling goed';
+    terug.textContent = kies(['Goed zo!', 'Precies!', 'Top, dat klopt.', 'Ja! Lekker bezig.', 'Helemaal goed.']) + ` +${e} energie`;
+    if (stap === 'omhoog') sessie.omhoog = true;
+    sessie.wacht = true; bewaarNu();
+    setTimeout(() => { sessie.wacht = false; sessie.nr++; volgendeVraag(); }, 1100);
+    return;
+  }
+  sessie.poging++;
+  t.reeks = 0; t.goedOpRij = t.goedOpRij || {}; t.goedOpRij[v.soort] = 0;
+  if (sessie.poging === 1) {
+    geluid.bijna();
+    terug.className = 'terugkoppeling bijna'; terug.textContent = 'Net niet. Kijk nog eens goed en probeer het nog een keer.';
+    sessie.invoer = ''; const el = $('#invoer'); el.textContent = '?'; el.classList.add('leeg');
+    return;
+  }
+  // tweede keer fout: antwoord + korte uitleg
+  registreer(false);
+  sessie.uitslag[sessie.nr] = 0;
+  t.fouten[v.soort] = (t.fouten[v.soort] || 0) + 1;
+  terug.className = 'terugkoppeling uitleg';
+  terug.innerHTML = `Het antwoord is <b>${fmt(v.ant)}</b>. ${v.uitleg}`;
+  const el = $('#invoer'); el.textContent = fmt(v.ant); el.classList.remove('leeg');
+  sessie.wacht = true; bewaarNu();
+  const knop = document.createElement('button'); knop.className = 'knop knop-groen'; knop.textContent = 'Verder'; knop.style.marginTop = '10px';
+  terug.after(knop);
+  knop.addEventListener('click', () => {
+    sessie.wacht = false;
+    if (t.fouten[v.soort] >= 2) { t.fouten[v.soort] = 0; t.hulp[v.soort] = 0; toonLisaUitleg(v); }
+    else { sessie.nr++; volgendeVraag(); }
+  });
+  knop.focus();
+}
+function groeiNa(n) { sessie.mistVrij = (sessie.mistVrij || []).concat(groei(n)); }
+
+function toonLisaUitleg(v) {
+  body.innerHTML = `<div class="lisa-uitleg"><img class="kop" src="assets/lisa_kop.webp" alt="Boerin Lisa">
+    <div class="ballon" style="flex:1"><div class="ballon-naam">Boerin Lisa</div>
+    <p>Deze soort sommen is nog een beetje lastig. Geeft niks, zo gaat het:</p>
+    <p>${v.uitleg}</p>
+    ${v.plaatje && v.plaatje.type === 'doosjes' && v.plaatje.n * v.plaatje.per <= 60 ? plaatjeHTML(v.plaatje) : ''}
+    <p>We doen er nu eentje die wat makkelijker is.</p>
+    <div class="ballon-knoppen"><button class="knop knop-groen" id="uitleg-ok">Ik snap het</button></div></div></div>`;
+  $('#uitleg-ok').addEventListener('click', () => { sessie.nr++; sessie.nuMakkelijker = v.soort; if (sessie.nr >= sessie.totaal) sessie.totaal++; volgendeVraag(); });
+  $('#uitleg-ok').focus();
+}
+
+function eindeBestelling() {
+  const goed = sessie.uitslag.filter(x => x === 1).length;
+  const kist = zetOpVeld({ t: 'kist' }, 24);
+  tekenAlles();
+  const mistTekst = sessie.mistVrij && sessie.mistVrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : '';
+  body.innerHTML = `<div class="einde">
+    <img class="groot" src="assets/kist.webp" alt="">
+    <h3>Bestelling klaar!</h3>
+    <p>Je hebt <b>${sessie.energie} energie</b> verdiend${kist >= 0 ? ' en er staat een voorraadkist op je veld' : ''}. ${goed >= sessie.totaal - 1 ? 'Wat ging dat goed!' : 'Goed doorgezet!'}</p>
+    ${mistTekst}
+    <div class="knoppen">
+      <button class="knop knop-oranje" id="nog-een">Nog een bestelling</button>
+      <button class="knop knop-groen" id="naar-veld">Naar de boerderij</button>
+    </div></div>`;
+  $('#oefen-status').innerHTML = '';
+  const vrij = sessie.mistVrij || [];
+  $('#nog-een').addEventListener('click', () => { startBestelling(); });
+  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (!vrij.length) lisa('Tik op de voorraadkist op je veld om hem open te maken.'); });
+  $('#naar-veld').focus();
+  bewaarNu();
+}
+
+/* ---------- eierrace: 1 minuut tafels tegen je eigen record ---------- */
+function startRace() {
+  audio();
+  openOefen('Eierrace');
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/kip2.webp" alt="">
+    <h3>Eierrace</h3><p>Maak in één minuut zoveel mogelijk tafelsommen. Je racet tegen je eigen record${st.raceRecord ? ` van <b>${st.raceRecord}</b>` : ''}.<br>Elke goede som geeft 1 energie.</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="race-start">Start!</button></div></div>`;
+  $('#oefen-status').innerHTML = '';
+  $('#race-start').addEventListener('click', () => {
+    sessie = { soort: 'race', goed: 0, eind: Date.now() + 60000, invoer: '', energie: 0 };
+    $('#oefen-status').innerHTML = '<span class="race-klok" id="klok">60</span>';
+    sessie.timer = setInterval(() => {
+      const s = Math.max(0, Math.ceil((sessie.eind - Date.now()) / 1000));
+      const k = $('#klok'); if (k) k.textContent = s;
+      if (s <= 0) eindeRace();
+    }, 200);
+    raceVraag();
+  });
+  $('#race-start').focus();
+}
+function raceVraag() {
+  const niv = st.tafels.niv;
+  const tf = niv === 0 ? [2, 3, 4, 5, 10] : [2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const a = r(1, 10), b = kies(tf);
+  const deel = niv >= 1 && Math.random() < .3;
+  sessie.vraag = deel ? { som: `${a * b} : ${b} =`, ant: a } : (Math.random() < .5 ? { som: `${a} × ${b} =`, ant: a * b } : { som: `${b} × ${a} =`, ant: a * b });
+  sessie.invoer = '';
+  body.innerHTML = `<div class="vraag-wrap"><div>
+    <p class="vraag-tekst">Goed: <b id="race-goed">${sessie.goed}</b>${st.raceRecord ? ` &nbsp;·&nbsp; record: ${st.raceRecord}` : ''}</p>
+    <div class="som">${sessie.vraag.som} <span class="antwoord-vak leeg" id="invoer">?</span></div>
+    <div class="terugkoppeling" id="terug"></div></div>${toetsenHTML()}</div>`;
+  koppelToetsen();
+}
+function controleerRace() {
+  if (sessie.invoer === '') return;
+  const terug = $('#terug');
+  if (waarde(sessie.invoer) === sessie.vraag.ant) {
+    sessie.goed++; st.energie++; sessie.energie++; geluid.goed(); tekenVoorraad();
+    sessie.mistVrij = (sessie.mistVrij || []).concat(groei(1));
+    raceVraag();
+  } else {
+    geluid.bijna(); terug.className = 'terugkoppeling bijna'; terug.textContent = `Het was ${sessie.vraag.ant}. Volgende!`;
+    sessie.wacht = true;
+    setTimeout(() => { if (sessie && sessie.soort === 'race') { sessie.wacht = false; raceVraag(); } }, 900);
+  }
+}
+function eindeRace() {
+  clearInterval(sessie.timer); sessie.timer = null;
+  const record = sessie.goed > st.raceRecord;
+  const oud = st.raceRecord;
+  if (record) st.raceRecord = sessie.goed;
+  if (record && sessie.goed >= 5) zetOpVeld({ t: 'kist' }, 24);
+  const vrij = sessie.mistVrij || [];
+  sessie.wacht = true;
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/${record ? 'kip5' : 'kip3'}.webp" alt="">
+    <h3>${record ? 'Nieuw record!' : 'Tijd is om!'}</h3>
+    <p>Je had er <b>${sessie.goed}</b> goed${record && oud ? ` (je oude record was ${oud})` : !record && oud ? `. Je record is ${oud}` : ''}. Je verdiende <b>${sessie.energie} energie</b>.${record && sessie.goed >= 5 ? ' Er staat een voorraadkist op je veld als beloning.' : ''}</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="race-nog">Nog een keer</button><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+  $('#oefen-status').innerHTML = '';
+  $('#race-nog').addEventListener('click', () => startRace());
+  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); });
+  tekenRecord(); bewaarNu();
+}
+
+/* ---------- start ---------- */
+function start() {
+  const q = new URLSearchParams(location.search);
+  if (q.has('reset')) document.cookie = `${COOKIE}=; max-age=0; path=${pad()}`;
+  const s = laad();
+  if (s) {
+    st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
+    st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
+    st.mist = s.mi.split('').map(x => x === '1');
+    st.orders = s.o || []; st.groeiTotaal = s.gt || 0; st.tafels = Object.assign(st.tafels, s.n || {});
+    st.raceRecord = s.rr || 0; st.introGezien = !!s.i; st.ordersKlaar = s.k || 0;
+  } else beginVeld();
+  // testmogelijkheid: ?niveau=M7 (komt later in het ouderscherm)
+  const nq = (q.get('niveau') || '').toUpperCase();
+  if (NIVEAUS.includes(nq)) { st.tafels.niv = NIVEAUS.indexOf(nq); st.tafels.start = st.tafels.niv; st.tafels.hist = []; }
+  $('#spelernaam').textContent = SPELER;
+  bouwVeld(); tekenAlles();
+  if (!st.introGezien) speelIntro(0); else lisa(`Welkom terug, ${SPELER}! ${standaardTip()}`);
+}
+
+/* testhaak */
+window.render_game_to_text = () => JSON.stringify({
+  energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv],
+  veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
+  vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, ant: sessie.vraag.ant, soort: sessie.vraag.soort } : null,
+});
+
+start();
+})();

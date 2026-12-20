@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>De Mistvallei</title>
+<link rel="icon" href="assets/kip2.webp">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="titel">
+      <span class="titel-de">De</span> Mistvallei
+      <span class="titel-van">van <b id="spelernaam">Tijs</b></span>
+    </div>
+    <div class="voorraad" aria-label="Voorraad">
+      <div class="pil pil-energie" id="pil-energie" title="Energie"><img src="assets/energie.webp" alt=""><span id="v-energie">0</span></div>
+      <div class="pil" title="Munten"><img src="assets/munt1.webp" alt=""><span id="v-munten">0</span></div>
+      <div class="pil" title="Hout"><img src="assets/hout.webp" alt=""><span id="v-hout">0</span></div>
+      <div class="pil" title="Steen"><img src="assets/steen.webp" alt=""><span id="v-steen">0</span></div>
+    </div>
+  </header>
+
+  <main class="speelruimte">
+    <section class="veld-wrap" aria-label="Boerderijveld">
+      <div class="veld-holder">
+        <div class="veld" id="veld"></div>
+        <div class="kaart mist-kaart">
+        <div class="mist-rij"><h2>De mist trekt op</h2><span class="klein" id="mist-tekst"></span></div>
+        <div class="balk"><div class="balk-vul" id="mist-balk"></div></div>
+      </div>
+      </div>
+    </section>
+
+    <aside class="paneel">
+      <div class="kaart lisa-kaart" id="lisa-kaart">
+        <img class="lisa-kop" src="assets/lisa_kop.webp" alt="Boerin Lisa">
+        <div class="ballon">
+          <div class="ballon-naam">Boerin Lisa</div>
+          <p id="lisa-tekst">Hoi!</p>
+          <div class="ballon-knoppen" id="lisa-knoppen"></div>
+        </div>
+      </div>
+
+      <div class="kaart hok-kaart">
+        <img class="hok-img" src="assets/kippenhok.webp" alt="">
+        <div class="hok-info">
+          <h2>Het kippenhok</h2>
+          <p class="klein">Tafels en delen. Elke goede som geeft energie.</p>
+          <div class="hok-knoppen">
+            <button class="knop knop-oranje" id="btn-bestelling">Eierbestelling</button>
+            <button class="knop knop-licht" id="btn-race">Eierrace <span class="klein" id="race-record"></span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kaart">
+        <h2>Bestellingen</h2>
+        <div id="orders" class="orders"></div>
+      </div>
+
+    </aside>
+  </main>
+</div>
+
+<!-- Oefenscherm -->
+<div class="overlay" id="oefen" hidden>
+  <div class="oefen-doos" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="oefen-titel">
+    <div class="oefen-kop">
+      <h2 id="oefen-titel">Eierbestelling</h2>
+      <div class="oefen-status" id="oefen-status"></div>
+      <button class="sluit" id="oefen-sluit" aria-label="Terug naar de boerderij">×</button>
+    </div>
+    <div class="oefen-body" id="oefen-body"></div>
+  </div>
+</div>
+
+<div class="sleep-kloon" id="sleep-kloon"></div>
+<div id="vliegers"></div>
+
+<script src="game.js"></script>
+</body>
+</html>
