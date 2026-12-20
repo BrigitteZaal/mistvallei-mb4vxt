@@ -878,7 +878,7 @@ function tekenPlekken() {
   PLEKKEN.forEach(p => {
     const b = document.createElement('button'); b.className = 'plek'; b.dataset.plek = p.k;
     b.title = `${p.naam}: ${p.kort}`;
-    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippenhok', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo' })[p.k] || p.naam}</span>`;
+    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippen', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo' })[p.k] || p.naam}</span>`;
     b.addEventListener('click', () => openPlek(p.k)); el.appendChild(b);
   });
 }
