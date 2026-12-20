@@ -1,4 +1,4 @@
-/* De Mistvallei — stap 1: speelveld, samenvoegen, energie en het kippenhok (tafels) */
+/* De Mistvallei — stap 1 en 2: speelveld, samenvoegen, energie en de rekenplekken */
 (() => {
 'use strict';
 
@@ -44,7 +44,20 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false,
+  ond: {}, klussen: null,
 };
+const REKEN = window.MV_REKEN || {};
+const REKEN_KEYS = Object.keys(REKEN);
+const PLEKKEN = [
+  { k: 'tafels', naam: 'Het kippenhok', img: 'kippenhok', kort: 'Tafels en delen', klus: 'Eierbestelling' },
+  ...REKEN_KEYS.map(k => ({ k, naam: REKEN[k].naam, img: REKEN[k].img, kort: REKEN[k].uitlegKort, klus: REKEN[k].klus })),
+];
+const PLEK = Object.fromEntries(PLEKKEN.map(p => [p.k, p]));
+function nieuwOnd() { return { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0, start: 0, laatst: 0, goed: 0, tot: 0 }; }
+REKEN_KEYS.forEach(k => { st.ond[k] = nieuwOnd(); });
+function ondState(k) { return k === 'tafels' ? st.tafels : st.ond[k]; }
+const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
 
 /* compacte codering voor het veld */
 function codeer(d) {
@@ -68,6 +81,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
+      od: st.ond, kb: st.klussen,
     };
     document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(s))}; max-age=${60 * 60 * 24 * 400}; path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
   } catch (e) {}
@@ -145,13 +159,13 @@ function naamVan(d) {
   if (VAST[d.t]) return VAST[d.t].naam;
   return { zaadzak: 'zaadzak', kist: 'voorraadkist' }[d.t] || d.t;
 }
-function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenRecord(); }
+function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenKlussen(); }
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
-function tekenRecord() { $('#race-record').textContent = st.raceRecord ? `· record ${st.raceRecord}` : ''; }
+function tekenRecord() {}
 
 /* ---------- Lisa ---------- */
 function lisa(tekst, knoppen = []) {
@@ -166,14 +180,15 @@ const INTRO = [
   `Hoi ${SPELER}! Ik ben boerin Lisa, en dit is Kees, mijn ekster. Welkom in de Mistvallei.`,
   'Vroeger was de vallei groot. Toen kwam de mist en verdween bijna alles. Maar als we slim werken, trekt de mist weer op.',
   'Sleep drie dezelfde dingen bij elkaar, dan worden ze samen iets beters. Drie zaadjes worden een spruitje. Met vijf krijg je er zelfs twee.',
-  'Tik op de zaadzak voor nieuwe zaadjes. Dat kost energie. Energie verdien je in het kippenhok, met tafelsommen. Laten we beginnen!',
+  'Tik op de zaadzak voor nieuwe zaadjes. Dat kost energie. Energie verdien je met de klussen van vandaag, of op een plek op de boerderij. Laten we beginnen!',
 ];
 function speelIntro(n = 0) {
   if (n >= INTRO.length) { st.introGezien = true; bewaarNu(); lisa(standaardTip()); return; }
   lisa(INTRO[n], [[n < INTRO.length - 1 ? 'Verder' : 'Aan de slag', () => speelIntro(n + 1), 'knop-groen']]);
 }
 function standaardTip() {
-  if (st.energie <= 0) return 'Je energie is op. Ga naar het kippenhok en verdien nieuwe energie met tafelsommen.';
+  if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
+  if (st.klussen && st.klussen.dag === vandaag() && st.klussen.klaar.length < st.klussen.lijst.length && Math.random() < .5) return 'Op het klussenbord staan de klussen van vandaag. Tik op Begin of Verder.';
   const tips = [
     'Tik op een rots of boomstronk om hem op te ruimen. Dat levert steen of hout op.',
     'Kijk bij de bestellingen wat de buren willen hebben.',
@@ -538,7 +553,8 @@ function uitlegKeer(a, b) {
 
 /* verborgen niveau: omhoog bij 8 van de laatste 10 goed, omlaag bij 3 of minder van de laatste 8 */
 function registreer(goed) {
-  const t = st.tafels;
+  const t = ondState(sessie.ond);
+  t.laatst = dagNr(); t.tot = (t.tot || 0) + 1; if (goed) t.goed = (t.goed || 0) + 1;
   t.hist.push(goed ? 1 : 0); if (t.hist.length > 10) t.hist.shift();
   const som = t.hist.reduce((a, b) => a + b, 0);
   if (t.hist.length >= 10 && som >= 8 && t.niv < NIVEAUS.length - 1) { t.niv++; t.hist = []; return 'omhoog'; }
@@ -549,8 +565,6 @@ function registreer(goed) {
 /* ---------- oefenscherm ---------- */
 const oefen = $('#oefen'), body = $('#oefen-body');
 let sessie = null;
-$('#btn-bestelling').addEventListener('click', () => startBestelling());
-$('#btn-race').addEventListener('click', () => startRace());
 $('#oefen-sluit').addEventListener('click', () => sluitOefen());
 
 function openOefen(titel) { $('#oefen-titel').textContent = titel; oefen.hidden = false; document.body.style.overflow = 'hidden'; if (document.activeElement) document.activeElement.blur(); $('.oefen-doos').focus(); }
@@ -560,13 +574,18 @@ function sluitOefen() {
   lisa(standaardTip()); tekenAlles(); bewaarNu();
 }
 
-function startBestelling() {
+function startBestelling(ond = 'tafels', klus = null) {
   audio();
-  sessie = { soort: 'bestelling', nr: 0, totaal: 6, uitslag: [], energie: 0, nuMakkelijker: null };
-  openOefen('Eierbestelling'); volgendeVraag();
+  sessie = { soort: 'bestelling', ond, klus, nr: 0, totaal: klus ? KLUS_VRAGEN : 6, uitslag: [], energie: 0, nuMakkelijker: null };
+  openOefen(klus ? `Klus ${klus.nr} van ${st.klussen.lijst.length}: ${PLEK[ond].klus}` : PLEK[ond].klus); volgendeVraag();
 }
+function soortenVoor(ond, niv) { return ond === 'tafels' ? SOORTEN_PER_NIVEAU[niv] : REKEN[ond].soorten[niv]; }
 function kiesSoort() {
-  const lijst = SOORTEN_PER_NIVEAU[st.tafels.niv];
+  const o = ondState(sessie.ond);
+  let lijst = soortenVoor(sessie.ond, o.niv);
+  // soorten die laatst lastig waren komen vaker terug
+  const lastig = [...new Set(lijst)].filter(x => (o.fouten[x] || 0) > 0);
+  if (lastig.length && Math.random() < .35) lijst = lastig;
   // niet twee keer hetzelfde na elkaar
   let s; let tries = 0;
   do { s = kies(lijst); tries++; } while (sessie.vorige === s && tries < 5);
@@ -575,10 +594,17 @@ function kiesSoort() {
 function volgendeVraag() {
   if (sessie.nr >= sessie.totaal) return eindeBestelling();
   let v;
-  if (sessie.nuMakkelijker) { v = maakVraag(st.tafels.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
-  else v = maakVraag(st.tafels.niv, kiesSoort());
+  const o = ondState(sessie.ond);
+  if (sessie.nuMakkelijker) { v = maakAlgemeen(sessie.ond, o.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
+  else v = maakAlgemeen(sessie.ond, o.niv, kiesSoort());
   sessie.vraag = v; sessie.poging = 0; sessie.invoer = '';
   tekenStatus(); tekenVraag();
+}
+function maakAlgemeen(ond, niv, soort, makkelijker = false) {
+  if (ond === 'tafels') return maakVraag(niv, soort, makkelijker);
+  const R = REKEN[ond];
+  if (makkelijker && niv > 0) { const lager = R.soorten[niv - 1]; return R.maak(niv - 1, lager.includes(soort) ? soort : kies(lager)); }
+  return R.maak(niv, soort);
 }
 function tekenStatus() {
   if (sessie.soort === 'race') return;
@@ -589,8 +615,43 @@ function tekenStatus() {
   }
 }
 function hulpStand(soort) { const h = st.tafels.hulp[soort]; return h == null ? 1 : h; } // 0 = plaatje, 1 = getallen, 2 = kaal
+function tekenVraagRekenen() {
+  const v = sessie.vraag;
+  const vak = `<span class="antwoord-vak ${v.vorm === 'geld' ? 'geld ' : ''}${sessie.invoer ? '' : 'leeg'}" id="invoer">${sessie.invoer || '?'}</span>`;
+  const eh = v.eenheid ? ` <span class="eenheid">${v.eenheid}</span>` : '';
+  const voor = v.vorm === 'geld' ? '<span class="eenheid euro">€</span> ' : '';
+  let somRegel = '';
+  if (!v.keuzes) {
+    if (v.som && v.som.includes('□')) somRegel = v.som.replace('□', voor + vak + eh);
+    else if (v.som) somRegel = `${v.som} ${voor}${vak}${eh}`;
+    else somRegel = `${voor}${vak}${eh}`;
+  } else if (v.som) somRegel = `<span class="som-zin">${v.som}</span>`;
+  const lang = (v.tekst || '').length > 90 || !!v.svg;
+  body.innerHTML = `
+    <div class="vraag-wrap ${v.keuzes ? 'met-keuzes' : ''}">
+      <div>
+        ${v.tekst ? `<p class="vraag-tekst">${v.tekst}</p>` : ''}
+        ${v.svg ? `<div class="tekening-wrap">${v.svg}</div>` : ''}
+        ${somRegel ? `<div class="som ${lang || (v.som && v.som.length > 18) ? 'som-klein' : ''}" aria-live="polite">${somRegel}</div>` : ''}
+        ${v.keuzes ? keuzeHTML(v) : ''}
+        <div class="terugkoppeling" id="terug" aria-live="polite"></div>
+      </div>
+      ${v.keuzes ? '' : toetsenHTML()}
+    </div>`;
+  if (v.keuzes) body.querySelectorAll('.keuze-knop').forEach(b => b.addEventListener('click', () => kiesKeuze(b)));
+  else koppelToetsen();
+}
+function keuzeHTML(v) { return `<div class="keuze-knoppen">${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${k}</button>`).join('')}</div>`; }
+function kiesKeuze(b) {
+  if (!sessie || sessie.wacht || b.disabled) return;
+  sessie.invoer = sessie.vraag.keuzes[+b.dataset.i]; sessie.gekozen = b;
+  controleer();
+}
+function antTekst(v) { return v.vorm === 'geld' ? window.MV_HULP.E(v.ant) : fmt(v.ant); }
+function antTonen(v) { return v.keuzes ? v.ant : v.vorm === 'geld' ? '€ ' + antTekst(v) : antTekst(v) + (v.eenheid ? ' ' + v.eenheid : ''); }
 function tekenVraag() {
   const v = sessie.vraag;
+  if (sessie.ond !== 'tafels') return tekenVraagRekenen();
   const toonPlaatje = v.plaatje && (hulpStand(v.soort) === 0 || v.makkelijker) && st.tafels.niv <= 2;
   body.innerHTML = `
     <div class="vraag-wrap">
@@ -638,7 +699,7 @@ function druk(t) {
   else if (sessie.invoer.length < 6) { if (t === ',' && sessie.invoer.includes(',')) return; sessie.invoer += t; }
   const el = $('#invoer'); if (el) { el.textContent = sessie.invoer || '?'; el.classList.toggle('leeg', !sessie.invoer); }
   // zelf nakijken zodra het antwoord net zo lang is als het goede antwoord
-  if (t !== 'weg' && sessie.vraag && sessie.invoer.length >= fmt(sessie.vraag.ant).length) {
+  if (t !== 'weg' && sessie.vraag && !sessie.vraag.keuzes && sessie.invoer.length >= antTekst(sessie.vraag).length) {
     sessie.wacht = true;
     setTimeout(() => { if (!sessie || (sessie.soort === 'race' && !sessie.timer)) return; sessie.wacht = false; controleer(); }, 300);
   }
@@ -660,8 +721,9 @@ function controleer() {
   if (sessie.soort === 'race') return controleerRace();
   const v = sessie.vraag, terug = $('#terug');
   if (sessie.invoer === '') return;
-  const goed = Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
-  const t = st.tafels;
+  const goed = v.keuzes ? sessie.invoer === v.ant : Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
+  const t = ondState(sessie.ond);
+  if (v.keuzes && sessie.gekozen) sessie.gekozen.classList.add(goed ? 'goed' : 'fout');
   if (goed) {
     const e = sessie.poging === 0 ? 2 : 1;
     st.energie += e; sessie.energie += e; groeiNa(1); tekenVoorraad(); bonk('#pil-energie');
@@ -669,7 +731,7 @@ function controleer() {
     t.reeks++; if (t.reeks >= 3) t.fouten[v.soort] = 0;
     // hulp afbouwen na 4 goed op rij in deze soort
     t.goedOpRij = t.goedOpRij || {}; t.goedOpRij[v.soort] = (t.goedOpRij[v.soort] || 0) + 1;
-    if (t.goedOpRij[v.soort] >= 4 && hulpStand(v.soort) < 2) { t.hulp[v.soort] = hulpStand(v.soort) + 1; t.goedOpRij[v.soort] = 0; }
+    if (sessie.ond === 'tafels' && t.goedOpRij[v.soort] >= 4 && hulpStand(v.soort) < 2) { t.hulp[v.soort] = hulpStand(v.soort) + 1; t.goedOpRij[v.soort] = 0; }
     const stap = registreer(sessie.poging === 0);
     geluid.goed();
     terug.className = 'terugkoppeling goed';
@@ -684,6 +746,7 @@ function controleer() {
   if (sessie.poging === 1) {
     geluid.bijna();
     terug.className = 'terugkoppeling bijna'; terug.textContent = 'Net niet. Kijk nog eens goed en probeer het nog een keer.';
+    if (v.keuzes) { if (sessie.gekozen) sessie.gekozen.disabled = true; sessie.invoer = ''; return; }
     sessie.invoer = ''; const el = $('#invoer'); el.textContent = '?'; el.classList.add('leeg');
     return;
   }
@@ -692,14 +755,15 @@ function controleer() {
   sessie.uitslag[sessie.nr] = 0;
   t.fouten[v.soort] = (t.fouten[v.soort] || 0) + 1;
   terug.className = 'terugkoppeling uitleg';
-  terug.innerHTML = `Het antwoord is <b>${fmt(v.ant)}</b>. ${v.uitleg}`;
-  const el = $('#invoer'); el.textContent = fmt(v.ant); el.classList.remove('leeg');
+  terug.innerHTML = `Het antwoord is <b>${antTonen(v)}</b>. ${v.uitleg}`;
+  const el = $('#invoer'); if (el) { el.textContent = antTekst(v); el.classList.remove('leeg'); }
+  if (v.keuzes) body.querySelectorAll('.keuze-knop').forEach(b => { b.disabled = true; if (v.keuzes[+b.dataset.i] === v.ant) b.classList.add('goed'); });
   sessie.wacht = true; bewaarNu();
   const knop = document.createElement('button'); knop.className = 'knop knop-groen'; knop.textContent = 'Verder'; knop.style.marginTop = '10px';
   terug.after(knop);
   knop.addEventListener('click', () => {
     sessie.wacht = false;
-    if (t.fouten[v.soort] >= 2) { t.fouten[v.soort] = 0; t.hulp[v.soort] = 0; toonLisaUitleg(v); }
+    if (t.fouten[v.soort] >= 2) { t.fouten[v.soort] = 1; if (sessie.ond === 'tafels') t.hulp[v.soort] = 0; toonLisaUitleg(v); }
     else { sessie.nr++; volgendeVraag(); }
   });
   knop.focus();
@@ -709,9 +773,9 @@ function groeiNa(n) { sessie.mistVrij = (sessie.mistVrij || []).concat(groei(n))
 function toonLisaUitleg(v) {
   body.innerHTML = `<div class="lisa-uitleg"><img class="kop" src="assets/lisa_kop.webp" alt="Boerin Lisa">
     <div class="ballon" style="flex:1"><div class="ballon-naam">Boerin Lisa</div>
-    <p>Deze soort sommen is nog een beetje lastig. Geeft niks, zo gaat het:</p>
+    <p>Deze soort ${sessie.ond === 'tafels' ? 'sommen' : 'vragen'} is nog een beetje lastig. Geeft niks, zo gaat het:</p>
     <p>${v.uitleg}</p>
-    ${v.plaatje && v.plaatje.type === 'doosjes' && v.plaatje.n * v.plaatje.per <= 60 ? plaatjeHTML(v.plaatje) : ''}
+    ${v.plaatje && v.plaatje.type === 'doosjes' && v.plaatje.n * v.plaatje.per <= 60 ? plaatjeHTML(v.plaatje) : ''}${v.svg && !v.svg.startsWith('<table') ? `<div class="tekening-wrap klein">${v.svg}</div>` : ''}
     <p>We doen er nu eentje die wat makkelijker is.</p>
     <div class="ballon-knoppen"><button class="knop knop-groen" id="uitleg-ok">Ik snap het</button></div></div></div>`;
   $('#uitleg-ok').addEventListener('click', () => { sessie.nr++; sessie.nuMakkelijker = v.soort; if (sessie.nr >= sessie.totaal) sessie.totaal++; volgendeVraag(); });
@@ -719,22 +783,23 @@ function toonLisaUitleg(v) {
 }
 
 function eindeBestelling() {
+  if (sessie.klus) return eindeKlus();
   const goed = sessie.uitslag.filter(x => x === 1).length;
   const kist = zetOpVeld({ t: 'kist' }, 24);
   tekenAlles();
   const mistTekst = sessie.mistVrij && sessie.mistVrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : '';
   body.innerHTML = `<div class="einde">
     <img class="groot" src="assets/kist.webp" alt="">
-    <h3>Bestelling klaar!</h3>
+    <h3>${PLEK[sessie.ond].klus} klaar!</h3>
     <p>Je hebt <b>${sessie.energie} energie</b> verdiend${kist >= 0 ? ' en er staat een voorraadkist op je veld' : ''}. ${goed >= sessie.totaal - 1 ? 'Wat ging dat goed!' : 'Goed doorgezet!'}</p>
     ${mistTekst}
     <div class="knoppen">
-      <button class="knop knop-oranje" id="nog-een">Nog een bestelling</button>
+      <button class="knop knop-oranje" id="nog-een">Nog een keer</button>
       <button class="knop knop-groen" id="naar-veld">Naar de boerderij</button>
     </div></div>`;
   $('#oefen-status').innerHTML = '';
   const vrij = sessie.mistVrij || [];
-  $('#nog-een').addEventListener('click', () => { startBestelling(); });
+  const ond = sessie.ond; $('#nog-een').addEventListener('click', () => { startBestelling(ond); });
   $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (!vrij.length) lisa('Tik op de voorraadkist op je veld om hem open te maken.'); });
   $('#naar-veld').focus();
   bewaarNu();
@@ -804,6 +869,94 @@ function eindeRace() {
   tekenRecord(); bewaarNu();
 }
 
+/* ======================================================================
+   PLEKKEN OP DE BOERDERIJ en HET KLUSSENBORD
+   ====================================================================== */
+const KLUS_VRAGEN = 3, KLUS_AANTAL = 4;
+function tekenPlekken() {
+  const el = $('#plekken'); el.innerHTML = '';
+  PLEKKEN.forEach(p => {
+    const b = document.createElement('button'); b.className = 'plek'; b.dataset.plek = p.k;
+    b.title = `${p.naam}: ${p.kort}`;
+    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippenhok', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo' })[p.k] || p.naam}</span>`;
+    b.addEventListener('click', () => openPlek(p.k)); el.appendChild(b);
+  });
+}
+function openPlek(k) {
+  audio();
+  const p = PLEK[k];
+  sessie = { soort: 'plek', ond: k, wacht: true };
+  openOefen(p.naam);
+  $('#oefen-status').innerHTML = '';
+  const LISA = {
+    tafels: 'Hier oefen je de tafels en het delen. Elke goede som geeft energie.',
+    getallen: 'Op de akker reken je met getallen, plussommen en minsommen. Elke goede som geeft energie.',
+    geld: 'Bij de marktkraam reken je met geld: betalen, wisselgeld en aanbiedingen.',
+    tijd: 'In de koeienstal oefen je klokkijken, tijd en de kalender.',
+    meten: 'Bij de silo en de melktank meet en weeg je, en lees je grafieken af.',
+  };
+  body.innerHTML = `<div class="einde plek-intro"><img class="groot" src="assets/${p.img}.webp" alt="">
+    <h3>${p.naam}</h3><p>${LISA[k]}</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="plek-start">${p.klus}</button>${k === 'tafels' ? `<button class="knop knop-licht" id="btn-race">Eierrace${st.raceRecord ? ` <span class="klein">· record ${st.raceRecord}</span>` : ''}</button>` : ''}</div></div>`;
+  $('#plek-start').addEventListener('click', () => startBestelling(k));
+  if (k === 'tafels') $('#btn-race').addEventListener('click', () => startRace());
+  $('#plek-start').focus();
+}
+
+/* klussenbord: elke dag een nieuwe mix, met meer aandacht voor lastige en lang niet geoefende onderdelen */
+function maakKlussen() {
+  const keys = PLEKKEN.map(p => p.k);
+  const score = k => {
+    const o = ondState(k), recent = o.hist && o.hist.length ? o.hist.reduce((a, b) => a + b, 0) / o.hist.length : 0.6;
+    const dagen = o.laatst ? Math.min(7, dagNr() - o.laatst) : 5;
+    return (1 - recent) * 2 + dagen * .4 + Math.random() * 1.2;
+  };
+  const lijst = keys.map(k => [k, score(k)]).sort((a, b) => b[1] - a[1]).slice(0, KLUS_AANTAL).map(x => x[0]);
+  st.klussen = { dag: vandaag(), lijst, klaar: [], beloond: false };
+  bewaarNu();
+}
+function zorgVoorKlussen() { if (!st.klussen || st.klussen.dag !== vandaag()) maakKlussen(); }
+function tekenKlussen() {
+  zorgVoorKlussen();
+  const kb = st.klussen, el = $('#klussen'); el.innerHTML = '';
+  kb.lijst.forEach((k, i) => {
+    const klaar = kb.klaar.includes(i);
+    el.insertAdjacentHTML('beforeend', `<div class="klus ${klaar ? 'klaar' : ''}" title="${PLEK[k].klus}"><img src="assets/${PLEK[k].img}.webp" alt=""><span>${klaar ? '✓' : i + 1}</span></div>`);
+  });
+  const alles = kb.klaar.length >= kb.lijst.length;
+  $('#klus-tekst').textContent = alles ? 'Alle klussen van vandaag zijn klaar. Je mag gewoon verder spelen.' : kb.klaar.length ? `Nog ${kb.lijst.length - kb.klaar.length} klussen. Ongeveer ${Math.max(3, (kb.lijst.length - kb.klaar.length) * 3)} minuten.` : 'Vier korte klussen, samen ongeveer 10 minuten.';
+  const b = $('#btn-klus'); b.textContent = alles ? 'Klaar' : kb.klaar.length ? 'Verder' : 'Begin'; b.disabled = alles;
+}
+function startVolgendeKlus() {
+  zorgVoorKlussen();
+  const kb = st.klussen; const i = kb.lijst.findIndex((_, j) => !kb.klaar.includes(j));
+  if (i < 0) return;
+  startBestelling(kb.lijst[i], { i, nr: i + 1 });
+}
+function eindeKlus() {
+  const kb = st.klussen, i = sessie.klus.i;
+  if (!kb.klaar.includes(i)) kb.klaar.push(i);
+  const alles = kb.klaar.length >= kb.lijst.length;
+  let beloning = '';
+  if (alles && !kb.beloond) {
+    kb.beloond = true; st.munten += 10; zetOpVeld({ t: 'kist' }, 24); zetOpVeld({ t: 'kist' }, 24);
+    beloning = '<p>Boerin Lisa geeft je <b>10 munten</b> en <b>twee voorraadkisten</b> voor al het werk van vandaag.</p>';
+  }
+  tekenAlles();
+  const vrij = sessie.mistVrij || [];
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/${alles ? 'kist' : PLEK[sessie.ond].img}.webp" alt="">
+    <h3>${alles ? 'Alle klussen klaar!' : 'Klus klaar!'}</h3>
+    <p>Je verdiende <b>${sessie.energie} energie</b>.${alles ? '' : ` Nog ${kb.lijst.length - kb.klaar.length} ${kb.lijst.length - kb.klaar.length === 1 ? 'klus' : 'klussen'} te gaan.`}</p>
+    ${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
+    <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+  $('#oefen-status').innerHTML = '';
+  if (!alles) $('#klus-verder').addEventListener('click', () => startVolgendeKlus());
+  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (alles) lisa('Super gedaan. Alle klussen van vandaag zijn klaar. Je mag nog verder spelen als je zin hebt.'); });
+  (alles ? $('#naar-veld') : $('#klus-verder')).focus();
+  bewaarNu();
+}
+$('#btn-klus').addEventListener('click', () => startVolgendeKlus());
+
 /* ---------- start ---------- */
 function start() {
   const q = new URLSearchParams(location.search);
@@ -815,20 +968,22 @@ function start() {
     st.mist = s.mi.split('').map(x => x === '1');
     st.orders = s.o || []; st.groeiTotaal = s.gt || 0; st.tafels = Object.assign(st.tafels, s.n || {});
     st.raceRecord = s.rr || 0; st.introGezien = !!s.i; st.ordersKlaar = s.k || 0;
+    if (s.od) REKEN_KEYS.forEach(k => { if (s.od[k]) st.ond[k] = Object.assign(nieuwOnd(), s.od[k]); });
+    st.klussen = s.kb || null;
   } else beginVeld();
   // testmogelijkheid: ?niveau=M7 (komt later in het ouderscherm)
   const nq = (q.get('niveau') || '').toUpperCase();
-  if (NIVEAUS.includes(nq)) { st.tafels.niv = NIVEAUS.indexOf(nq); st.tafels.start = st.tafels.niv; st.tafels.hist = []; }
+  if (NIVEAUS.includes(nq)) [st.tafels, ...Object.values(st.ond)].forEach(o => { o.niv = NIVEAUS.indexOf(nq); o.start = o.niv; o.hist = []; });
   $('#spelernaam').textContent = SPELER;
-  bouwVeld(); tekenAlles();
+  bouwVeld(); tekenPlekken(); tekenAlles();
   if (!st.introGezien) speelIntro(0); else lisa(`Welkom terug, ${SPELER}! ${standaardTip()}`);
 }
 
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
-  energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv],
+  energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
-  vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, ant: sessie.vraag.ant, soort: sessie.vraag.soort } : null,
+  vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort } : null,
 });
 
 start();

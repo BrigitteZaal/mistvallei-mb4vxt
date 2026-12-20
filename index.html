@@ -45,16 +45,15 @@
         </div>
       </div>
 
-      <div class="kaart hok-kaart">
-        <img class="hok-img" src="assets/kippenhok.webp" alt="">
-        <div class="hok-info">
-          <h2>Het kippenhok</h2>
-          <p class="klein">Tafels en delen. Elke goede som geeft energie.</p>
-          <div class="hok-knoppen">
-            <button class="knop knop-oranje" id="btn-bestelling">Eierbestelling</button>
-            <button class="knop knop-licht" id="btn-race">Eierrace <span class="klein" id="race-record"></span></button>
-          </div>
-        </div>
+      <div class="kaart klus-kaart">
+        <div class="klus-kop"><h2>Klussen van vandaag</h2><button class="knop knop-oranje" id="btn-klus">Begin</button></div>
+        <div class="klussen" id="klussen"></div>
+        <p class="klein" id="klus-tekst"></p>
+      </div>
+
+      <div class="kaart">
+        <h2>De boerderij</h2>
+        <div class="plekken" id="plekken"></div>
       </div>
 
       <div class="kaart">
@@ -81,6 +80,7 @@
 <div class="sleep-kloon" id="sleep-kloon"></div>
 <div id="vliegers"></div>
 
+<script src="reken.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
