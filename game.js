@@ -626,7 +626,7 @@ function plaatjeHTML(p) {
 }
 function toetsenHTML() {
   const t = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="toets" data-t="${n}">${n}</button>`).join('');
-  return `<div class="toetsen">${t}<button class="toets toets-weg" data-t="weg" aria-label="Wis">⌫</button><button class="toets" data-t="0">0</button><button class="toets toets-weg" data-t=",">,</button><button class="toets toets-ok" data-t="ok">Klaar</button></div>`;
+  return `<div class="toetsen">${t}<button class="toets toets-weg" data-t="weg" aria-label="Wis">⌫</button><button class="toets" data-t="0">0</button><button class="toets toets-weg" data-t=",">,</button></div>`;
 }
 function koppelToetsen() {
   body.querySelectorAll('.toets').forEach(b => b.addEventListener('click', () => druk(b.dataset.t)));
@@ -637,6 +637,11 @@ function druk(t) {
   if (t === 'weg') sessie.invoer = sessie.invoer.slice(0, -1);
   else if (sessie.invoer.length < 6) { if (t === ',' && sessie.invoer.includes(',')) return; sessie.invoer += t; }
   const el = $('#invoer'); if (el) { el.textContent = sessie.invoer || '?'; el.classList.toggle('leeg', !sessie.invoer); }
+  // zelf nakijken zodra het antwoord net zo lang is als het goede antwoord
+  if (t !== 'weg' && sessie.vraag && sessie.invoer.length >= fmt(sessie.vraag.ant).length) {
+    sessie.wacht = true;
+    setTimeout(() => { if (!sessie || (sessie.soort === 'race' && !sessie.timer)) return; sessie.wacht = false; controleer(); }, 300);
+  }
 }
 window.addEventListener('keydown', e => {
   if (oefen.hidden) return;
