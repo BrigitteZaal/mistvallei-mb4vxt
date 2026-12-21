@@ -33,11 +33,23 @@ function zelfde(a, b) { return a && b && a.t === b.t && (a.lv || 0) === (b.lv ||
 let COOKIE = 'mistvallei_tijs';
 function zetSpeler(id) { SID = id; SPELER = SPELERS[id].naam; COOKIE = 'mistvallei_' + id; }
 function pad() { const p = location.pathname; return p.slice(0, p.lastIndexOf('/') + 1) || '/'; }
+// cookies kunnen geblokkeerd zijn (bijv. in een voorbeeldvenster); dan bewaren we in het geheugen
+const GEHEUGEN = {};
+function koekLees(naam) {
+  if (naam in GEHEUGEN) return GEHEUGEN[naam] || null;
+  try { const c = document.cookie.split('; ').find(x => x.startsWith(naam + '=')); return c ? decodeURIComponent(c.slice(naam.length + 1)) : null; } catch (e) { return null; }
+}
+function koekZet(naam, waarde, sessieAlleen = false) {
+  GEHEUGEN[naam] = waarde;
+  try {
+    document.cookie = `${naam}=${encodeURIComponent(waarde)}; ${!waarde ? 'max-age=0; ' : sessieAlleen ? '' : `max-age=${60 * 60 * 24 * 400}; `}path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  } catch (e) {}
+}
 function laad() {
   try {
-    const c = document.cookie.split('; ').find(x => x.startsWith(COOKIE + '='));
+    const c = koekLees(COOKIE);
     if (!c) return null;
-    const s = JSON.parse(decodeURIComponent(c.slice(COOKIE.length + 1)));
+    const s = JSON.parse(c);
     if (!s || s.v !== 1) return null;
     return s;
   } catch (e) { return null; }
@@ -62,6 +74,8 @@ const PLEKKEN = [
 const PLEK = Object.fromEntries(PLEKKEN.map(p => [p.k, p]));
 function nieuwOnd() { return { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0, start: 0, laatst: 0, goed: 0, tot: 0 }; }
 REKEN_KEYS.forEach(k => { st.ond[k] = nieuwOnd(); });
+const ST_LEEG = JSON.stringify(st);
+function resetSt() { const l = JSON.parse(ST_LEEG); Object.keys(st).forEach(k => { st[k] = l[k]; }); }
 function ondState(k) { return k === 'tafels' ? st.tafels : st.ond[k]; }
 const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
@@ -90,7 +104,7 @@ function bewaarNu() {
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, mv: st.mvNr,
     };
-    document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(s))}; max-age=${60 * 60 * 24 * 400}; path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+    koekZet(COOKIE, JSON.stringify(s));
   } catch (e) {}
 }
 
@@ -142,7 +156,7 @@ const $ = s => document.querySelector(s);
 const veldEl = $('#veld');
 const vakken = [];
 function bouwVeld() {
-  veldEl.innerHTML = '';
+  veldEl.innerHTML = ''; vakken.length = 0;
   for (let i = 0; i < N; i++) {
     const v = document.createElement('div');
     v.className = 'vak'; v.dataset.i = i;
@@ -909,16 +923,26 @@ function kiesStem() {
 if ('speechSynthesis' in window) { kiesStem(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', kiesStem); }
 function heeftClip(c) { return !!(c && window.MV_CLIPS && window.MV_CLIPS[c]); }
 function stemKan() { return !!nlStem || /[?&]stem=test/.test(location.search); }
-let clipAudio = null;
+// één vaste audiospeler: iPad/iPhone staan geluid pas toe na een eerste tik
+const clipAudio = new Audio(); clipAudio.preload = 'auto';
+let ontgrendeld = false;
+function ontgrendel() {
+  if (ontgrendeld) return; ontgrendeld = true;
+  try { clipAudio.src = 'stem/stil.mp3'; clipAudio.play().catch(() => { ontgrendeld = false; }); } catch (e) {}
+  try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
+  audio();
+}
+document.addEventListener('pointerdown', ontgrendel, true);
+document.addEventListener('keydown', ontgrendel, true);
 function spreek(tekst, clip) {
-  if (clipAudio) { clipAudio.pause(); clipAudio = null; }
+  try { clipAudio.pause(); } catch (e) {}
   const viaStem = () => {
     if (!nlStem) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(tekst); u.voice = nlStem; u.lang = nlStem.lang; u.rate = 0.85;
     speechSynthesis.speak(u);
   };
-  if (clip && window.MV_CLIPS && window.MV_CLIPS[clip]) { clipAudio = new Audio('stem/' + clip + '.mp3'); clipAudio.play().catch(viaStem); }
+  if (heeftClip(clip)) { clipAudio.src = 'stem/' + clip + '.mp3'; clipAudio.currentTime = 0; const p = clipAudio.play(); if (p) p.catch(viaStem); }
   else viaStem();
 }
 const LETTER_RIJEN = ['qwertyuiop', 'asdfghjkl', "zxcvbnm'"];
@@ -1114,16 +1138,15 @@ function uitslagLeesminuut(n, sec) {
 /* ======================================================================
    SPELERS, LEESHULP, ONTDEKKINGSBOEK en MISTVELDEN
    ====================================================================== */
-function leesCookie(id) {
-  try { const c = document.cookie.split('; ').find(x => x.startsWith('mistvallei_' + id + '=')); return c ? JSON.parse(decodeURIComponent(c.split('=').slice(1).join('='))) : null; } catch (e) { return null; }
-}
+function leesCookie(id) { try { const c = koekLees('mistvallei_' + id); return c ? JSON.parse(c) : null; } catch (e) { return null; } }
 // welke speler nu speelt: een cookie die verdwijnt als de browser sluit
-function sessieSpeler() { const c = document.cookie.split('; ').find(x => x.startsWith('mv_speler=')); return c ? c.slice(10) : null; }
-function zetSessieSpeler(id) { document.cookie = `mv_speler=${id}; ${id ? '' : 'max-age=0; '}path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; }
+function sessieSpeler() { return koekLees('mv_speler'); }
+function zetSessieSpeler(id) { koekZet('mv_speler', id, true); }
+let gewisseld = false;
 function kiesSpeler() {
   const q = new URLSearchParams(location.search);
   const qs = (q.get('speler') || '').toLowerCase();
-  let id = SPELERS[qs] ? qs : null;
+  let id = SPELERS[qs] && !gewisseld ? qs : null;
   if (!id) id = sessieSpeler();
   if (SPELERS[id]) { zetSpeler(id); zetSessieSpeler(id); return start(); }
   const k = $('#kies-speler'); k.hidden = false;
@@ -1139,8 +1162,9 @@ function kiesSpeler() {
 $('#btn-wissel').addEventListener('click', () => {
   if (sessie) return;
   bewaarNu();
-  zetSessieSpeler('');
-  location.href = location.pathname;
+  zetSessieSpeler(''); gewisseld = true; geladen = false;
+  if (clipAudio) clipAudio.pause();
+  resetSt(); kiesSpeler();
 });
 
 function zetLeeshulp(aan) { st.lh = { ruim: !!aan, voorlees: !!aan, flits: !!aan }; }
@@ -1313,9 +1337,10 @@ function eindeKlus() {
 $('#btn-klus').addEventListener('click', () => startVolgendeKlus());
 
 /* ---------- start ---------- */
+const resetGedaan = {};
 function start() {
   const q = new URLSearchParams(location.search);
-  if (q.has('reset')) document.cookie = `${COOKIE}=; max-age=0; path=${pad()}`;
+  if (q.has('reset') && !resetGedaan[SID]) { resetGedaan[SID] = 1; koekZet(COOKIE, ''); GEHEUGEN[COOKIE] = null; }
   const s = laad();
   if (s) {
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
