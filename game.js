@@ -1154,7 +1154,7 @@ function kiesSpeler() {
   Object.entries(SPELERS).forEach(([sid, p]) => {
     const c = leesCookie(sid);
     const b = document.createElement('button'); b.className = 'speler-kaart';
-    b.innerHTML = `<img src="assets/${sid === 'finn' ? 'tractor' : 'kip3'}.webp" alt=""><span class="speler-naam">${p.naam}</span><span class="klein">${c ? `${c.e} energie · ${(c.bk || '').length / 2} ontdekkingen` : 'Nieuwe boerderij'}</span>`;
+    b.innerHTML = `<img src="assets/${sid === 'finn' ? 'tractor_blauw' : 'tractor'}.webp" alt=""><span class="speler-naam">${p.naam}</span><span class="klein">${c ? `${c.e} energie · ${(c.bk || '').length / 2} ontdekkingen` : 'Nieuwe boerderij'}</span>`;
     b.addEventListener('click', () => { k.hidden = true; zetSpeler(sid); zetSessieSpeler(sid); audio(); start(); });
     lijst.appendChild(b);
   });
