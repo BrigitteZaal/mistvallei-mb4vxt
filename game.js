@@ -1117,26 +1117,29 @@ function uitslagLeesminuut(n, sec) {
 function leesCookie(id) {
   try { const c = document.cookie.split('; ').find(x => x.startsWith('mistvallei_' + id + '=')); return c ? JSON.parse(decodeURIComponent(c.split('=').slice(1).join('='))) : null; } catch (e) { return null; }
 }
+// welke speler nu speelt: een cookie die verdwijnt als de browser sluit
+function sessieSpeler() { const c = document.cookie.split('; ').find(x => x.startsWith('mv_speler=')); return c ? c.slice(10) : null; }
+function zetSessieSpeler(id) { document.cookie = `mv_speler=${id}; ${id ? '' : 'max-age=0; '}path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; }
 function kiesSpeler() {
   const q = new URLSearchParams(location.search);
   const qs = (q.get('speler') || '').toLowerCase();
   let id = SPELERS[qs] ? qs : null;
-  try { if (!id) id = sessionStorage.getItem('mv_speler'); } catch (e) {}
-  if (SPELERS[id]) { zetSpeler(id); try { sessionStorage.setItem('mv_speler', id); } catch (e) {} return start(); }
+  if (!id) id = sessieSpeler();
+  if (SPELERS[id]) { zetSpeler(id); zetSessieSpeler(id); return start(); }
   const k = $('#kies-speler'); k.hidden = false;
   const lijst = $('#speler-kaarten'); lijst.innerHTML = '';
   Object.entries(SPELERS).forEach(([sid, p]) => {
     const c = leesCookie(sid);
     const b = document.createElement('button'); b.className = 'speler-kaart';
     b.innerHTML = `<img src="assets/${sid === 'finn' ? 'tractor' : 'kip3'}.webp" alt=""><span class="speler-naam">${p.naam}</span><span class="klein">${c ? `${c.e} energie · ${(c.bk || '').length / 2} ontdekkingen` : 'Nieuwe boerderij'}</span>`;
-    b.addEventListener('click', () => { k.hidden = true; zetSpeler(sid); try { sessionStorage.setItem('mv_speler', sid); } catch (e) {} audio(); start(); });
+    b.addEventListener('click', () => { k.hidden = true; zetSpeler(sid); zetSessieSpeler(sid); audio(); start(); });
     lijst.appendChild(b);
   });
 }
 $('#btn-wissel').addEventListener('click', () => {
   if (sessie) return;
   bewaarNu();
-  try { sessionStorage.removeItem('mv_speler'); } catch (e) {}
+  zetSessieSpeler('');
   location.href = location.pathname;
 });
 
