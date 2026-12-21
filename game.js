@@ -4,7 +4,11 @@
 
 const KOL = 7, RIJ = 8, N = KOL * RIJ;
 const NIVEAUS = ['M5', 'E5', 'M6', 'E6', 'M7', 'E7'];
-const SPELER = 'Tijs';
+const SPELERS = {
+  tijs: { naam: 'Tijs', groep: 5, start: 0, leeshulp: false },
+  finn: { naam: 'Finn', groep: 7, start: 4, leeshulp: true },
+};
+let SID = 'tijs', SPELER = 'Tijs';
 
 /* ---------- voorwerpen ---------- */
 const KETENS = {
@@ -26,7 +30,8 @@ function img(d) {
 function zelfde(a, b) { return a && b && a.t === b.t && (a.lv || 0) === (b.lv || 0) && KETENS[a.t]; }
 
 /* ---------- opslag (één functionele cookie op dit apparaat) ---------- */
-const COOKIE = 'mistvallei_' + SPELER.toLowerCase();
+let COOKIE = 'mistvallei_tijs';
+function zetSpeler(id) { SID = id; SPELER = SPELERS[id].naam; COOKIE = 'mistvallei_' + id; }
 function pad() { const p = location.pathname; return p.slice(0, p.lastIndexOf('/') + 1) || '/'; }
 function laad() {
   try {
@@ -44,6 +49,7 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
+  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1,
   ond: {}, klussen: null,
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -82,7 +88,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm,
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, mv: st.mvNr,
     };
     document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(s))}; max-age=${60 * 60 * 24 * 400}; path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
   } catch (e) {}
@@ -149,7 +155,7 @@ function tekenVak(i, nieuw = false) {
   let html = '';
   if (d) {
     html = `<img class="ding${nieuw ? ' nieuw' : ''}" src="${img(d)}" alt="${naamVan(d)}" draggable="false">`;
-    if (KETENS[d.t]) html += `<span class="niveau-stip">${d.lv}</span>`;
+    if (KETENS[d.t]) { html += `<span class="niveau-stip">${d.lv}</span>`; if (!st.mist[i]) ontdek(d); }
     if (VAST[d.t] && VAST[d.t].tik > 1 && d.tik) html += `<span class="tik-balk"><i style="width:${(d.tik / VAST[d.t].tik) * 100}%"></i></span>`;
   }
   v.innerHTML = html;
@@ -177,15 +183,16 @@ function lisa(tekst, knoppen = []) {
     b.addEventListener('click', fn); k.appendChild(b);
   });
 }
-const INTRO = [
+const INTRO = () => [
   `Hoi ${SPELER}! Ik ben boerin Lisa, en dit is Kees, mijn ekster. Welkom in de Mistvallei.`,
   'Vroeger was de vallei groot. Toen kwam de mist en verdween bijna alles. Maar als we slim werken, trekt de mist weer op.',
   'Sleep drie dezelfde dingen bij elkaar, dan worden ze samen iets beters. Drie zaadjes worden een spruitje. Met vijf krijg je er zelfs twee.',
   'Tik op de zaadzak voor nieuwe zaadjes. Dat kost energie. Energie verdien je met de klussen van vandaag, of op een plek op de boerderij. Laten we beginnen!',
 ];
 function speelIntro(n = 0) {
-  if (n >= INTRO.length) { st.introGezien = true; bewaarNu(); lisa(standaardTip()); return; }
-  lisa(INTRO[n], [[n < INTRO.length - 1 ? 'Verder' : 'Aan de slag', () => speelIntro(n + 1), 'knop-groen']]);
+  const I = INTRO();
+  if (n >= I.length) { st.introGezien = true; bewaarNu(); lisa(standaardTip()); return; }
+  lisa(I[n], [[n < I.length - 1 ? 'Verder' : 'Aan de slag', () => speelIntro(n + 1), 'knop-groen']]);
 }
 function standaardTip() {
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
@@ -458,7 +465,8 @@ function tekenMist() {
   const rest = st.groeiTotaal % GROEI_PER_VLAK;
   $('.mist-kaart').classList.toggle('weg', vlak >= MIST_VLAKKEN.length);
   if (vlak >= MIST_VLAKKEN.length) { $('#mist-tekst').textContent = 'Dit stuk is helemaal vrij!'; $('#mist-balk').style.width = '100%'; return; }
-  $('#mist-tekst').textContent = `nog ${GROEI_PER_VLAK - rest} goede sommen`;
+  $('#mist-tekst').textContent = `nog ${GROEI_PER_VLAK - rest} goede antwoorden`;
+  $('#mist-titel').textContent = st.mvNr > 1 ? `Mistveld ${st.mvNr}` : 'De mist trekt op';
   $('#mist-balk').style.width = (rest / GROEI_PER_VLAK * 100) + '%';
 }
 function groei(n) {
@@ -471,6 +479,7 @@ function groei(n) {
 }
 function toonMistWeg(lijst) {
   if (!lijst.length) return;
+  if (Math.floor(st.groeiTotaal / GROEI_PER_VLAK) >= MIST_VLAKKEN.length) setTimeout(nieuwMistveld, 2600);
   lijst.forEach(i => { tekenVak(i); const v = vakken[i]; v.classList.add('mist', 'mist-weg'); setTimeout(() => { v.classList.remove('mist', 'mist-weg'); tekenVak(i); }, 1400); });
   lisa('Kijk, de mist trekt op! Er is een nieuw stukje vallei vrijgekomen.');
 }
@@ -598,8 +607,8 @@ function volgendeVraag() {
   const o = ondState(sessie.ond);
   if (sessie.nuMakkelijker) { v = maakAlgemeen(sessie.ond, o.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
   else v = maakAlgemeen(sessie.ond, o.niv, kiesSoort());
-  if (v.spreek && !stemKan() && v.zonderStem) v = v.zonderStem;
-  if (v.flits) v.flitsMs = Math.round(o.flitsMs || REKEN.snel.flitsStart[o.niv]);
+  if (v.spreek && !heeftClip(v.clip) && !stemKan() && v.zonderStem) v = v.zonderStem;
+  if (v.flits) { v.flitsMs = Math.round(o.flitsMs || REKEN.snel.flitsStart[o.niv]); if (st.lh.flits) v.flitsMs = Math.max(400, Math.round(v.flitsMs * 1.5)); }
   sessie.vraag = v; sessie.poging = 0; sessie.invoer = '';
   tekenStatus(); tekenVraag();
 }
@@ -635,7 +644,7 @@ function tekenVraagRekenen() {
   body.innerHTML = `
     <div class="vraag-wrap ${v.keuzes ? 'met-keuzes' : ''}">
       <div>
-        ${v.tekst ? `<p class="vraag-tekst">${v.tekst}</p>` : ''}
+        ${v.tekst ? `<p class="vraag-tekst">${v.tekst}</p>${voorleesKnop(v)}` : ''}
         ${v.svg ? `<div class="tekening-wrap">${v.svg}</div>` : ''}
         ${somRegel ? `<div class="som ${lang || (v.som && v.som.length > 18) ? 'som-klein' : ''}" aria-live="polite">${somRegel}</div>` : ''}
         ${v.keuzes ? keuzeHTML(v) : ''}
@@ -645,6 +654,7 @@ function tekenVraagRekenen() {
     </div>`;
   if (v.keuzes) body.querySelectorAll('.keuze-knop').forEach(b => b.addEventListener('click', () => kiesKeuze(b)));
   else koppelToetsen();
+  koppelVoorlees(v);
 }
 function keuzeHTML(v) { return `<div class="keuze-knoppen">${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${k}</button>`).join('')}</div>`; }
 function kiesKeuze(b) {
@@ -736,7 +746,7 @@ function controleer() {
   if (sessie.invoer === '') return;
   const goed = v.keuzes || v.invoer === 'letters' ? sessie.invoer === v.ant : Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
   const t = ondState(sessie.ond);
-  if (v.flits && sessie.poging === 0) { t.flitsMs = Math.round(Math.max(150, Math.min(1600, (v.flitsMs || 800) * (goed ? .9 : 1.15)))); }
+  if (v.flits && sessie.poging === 0) { const basis = st.lh.flits ? v.flitsMs / 1.5 : v.flitsMs; t.flitsMs = Math.round(Math.max(150, Math.min(1600, (basis || 800) * (goed ? .9 : 1.15)))); }
   if (v.keuzes && sessie.gekozen) sessie.gekozen.classList.add(goed ? 'goed' : 'fout');
   if (goed) {
     const e = sessie.poging === 0 ? 2 : 1;
@@ -897,6 +907,7 @@ function kiesStem() {
   nlStem = vs.find(v => /^nl[-_]NL/i.test(v.lang) && /google|xander|claire|ellen|fenna|colette/i.test(v.name)) || vs.find(v => /^nl[-_]NL/i.test(v.lang)) || vs.find(v => /^nl/i.test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { kiesStem(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', kiesStem); }
+function heeftClip(c) { return !!(c && window.MV_CLIPS && window.MV_CLIPS[c]); }
 function stemKan() { return !!nlStem || /[?&]stem=test/.test(location.search); }
 let clipAudio = null;
 function spreek(tekst, clip) {
@@ -934,7 +945,7 @@ function drukLetter(l) {
 }
 function tekenVraagTaal() {
   const v = sessie.vraag;
-  const luister = v.spreek ? `<button class="knop knop-licht luister" id="luister">&#128264; Luister nog eens</button>` : '';
+  const luister = v.spreek ? `<button class="knop knop-licht luister" id="luister">&#128264; Luister nog eens</button>` : voorleesKnop(v);
   const kern = `
     ${v.tekst ? `<p class="vraag-tekst">${v.tekst}</p>` : ''}
     ${luister}
@@ -945,7 +956,7 @@ function tekenVraagTaal() {
     <div class="terugkoppeling" id="terug" aria-live="polite"></div>`;
   if (v.leestekst) {
     body.innerHTML = `<div class="lees-wrap">
-      <article class="leestekst" tabindex="0"><h3>${v.leestekst.titel}</h3>${v.leestekst.tekst.split(/\n+/).map(a => `<p>${a}</p>`).join('')}</article>
+      <article class="leestekst" tabindex="0">${st.lh.voorlees && stemKan() ? '<button class="knop knop-klein knop-licht voorlees" id="lees-tekst">&#128264; Lees de tekst voor</button>' : ''}<h3>${v.leestekst.titel}</h3>${v.leestekst.tekst.split(/\n+/).map(a => `<p>${a}</p>`).join('')}</article>
       <div class="lees-vraag">${kern}</div></div>`;
   } else {
     body.innerHTML = `<div class="vraag-wrap taal-wrap">${kern}${v.invoer === 'letters' ? letterBordHTML() : ''}</div>`;
@@ -953,6 +964,7 @@ function tekenVraagTaal() {
   body.querySelectorAll('.keuze-knop').forEach(b => b.addEventListener('click', () => kiesKeuze(b)));
   body.querySelectorAll('.letter').forEach(b => b.addEventListener('click', () => drukLetter(b.dataset.l)));
   if (v.invoer === 'letters') tekenLetterVakjes();
+  koppelVoorlees(v);
   if (v.spreek) { $('#luister').addEventListener('click', () => spreek(v.spreek, v.clip)); setTimeout(() => { if (sessie && sessie.vraag === v) spreek(v.spreek, v.clip); }, 350); }
   if (v.flits) {
     sessie.wacht = true;
@@ -1098,6 +1110,106 @@ function uitslagLeesminuut(n, sec) {
   bewaarNu();
 }
 
+
+/* ======================================================================
+   SPELERS, LEESHULP, ONTDEKKINGSBOEK en MISTVELDEN
+   ====================================================================== */
+function leesCookie(id) {
+  try { const c = document.cookie.split('; ').find(x => x.startsWith('mistvallei_' + id + '=')); return c ? JSON.parse(decodeURIComponent(c.split('=').slice(1).join('='))) : null; } catch (e) { return null; }
+}
+function kiesSpeler() {
+  const q = new URLSearchParams(location.search);
+  const qs = (q.get('speler') || '').toLowerCase();
+  let id = SPELERS[qs] ? qs : null;
+  try { if (!id) id = sessionStorage.getItem('mv_speler'); } catch (e) {}
+  if (SPELERS[id]) { zetSpeler(id); try { sessionStorage.setItem('mv_speler', id); } catch (e) {} return start(); }
+  const k = $('#kies-speler'); k.hidden = false;
+  const lijst = $('#speler-kaarten'); lijst.innerHTML = '';
+  Object.entries(SPELERS).forEach(([sid, p]) => {
+    const c = leesCookie(sid);
+    const b = document.createElement('button'); b.className = 'speler-kaart';
+    b.innerHTML = `<img src="assets/${sid === 'finn' ? 'tractor' : 'kip3'}.webp" alt=""><span class="speler-naam">${p.naam}</span><span class="klein">${c ? `${c.e} energie · ${(c.bk || '').length / 2} ontdekkingen` : 'Nieuwe boerderij'}</span>`;
+    b.addEventListener('click', () => { k.hidden = true; zetSpeler(sid); try { sessionStorage.setItem('mv_speler', sid); } catch (e) {} audio(); start(); });
+    lijst.appendChild(b);
+  });
+}
+$('#btn-wissel').addEventListener('click', () => {
+  if (sessie) return;
+  bewaarNu();
+  try { sessionStorage.removeItem('mv_speler'); } catch (e) {}
+  location.href = location.pathname;
+});
+
+function zetLeeshulp(aan) { st.lh = { ruim: !!aan, voorlees: !!aan, flits: !!aan }; }
+function pasLeeshulpToe() { document.body.classList.toggle('ruim', !!st.lh.ruim); }
+function platteTekst(h) { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<span class="gat">.*?<\/span>/g, ', puntje puntje, '); return d.textContent.replace(/\s+/g, ' ').trim(); }
+function voorleesTekst(v) {
+  const delen = [v.tekst];
+  if (sessie && sessie.ond === 'spelling') return platteTekst(v.tekst); // bij spelling alleen de opdracht, anders verklap je het antwoord
+  if (v.som && !v.flits) delen.push(v.som);
+  if (v.keuzes && !v.flits) delen.push(v.keuzes.map((k, i) => `${i + 1}: ${k}`).join('. '));
+  return delen.filter(Boolean).map(platteTekst).join('. ');
+}
+function voorleesKnop(v) {
+  if (!st.lh.voorlees || !stemKan() || v.flits || !v.tekst) return '';
+  return `<button class="knop knop-klein knop-licht voorlees" id="voorlees">&#128264; Lees voor</button>`;
+}
+function koppelVoorlees(v) {
+  const b = $('#voorlees'); if (b) b.addEventListener('click', () => spreek(voorleesTekst(v)));
+  const t = $('#lees-tekst'); if (t) t.addEventListener('click', () => spreek(v.leestekst.titel + '. ' + v.leestekst.tekst));
+}
+function openLeeshulp() {
+  if (sessie) return;
+  openOefen('Leeshulp');
+  $('#oefen-status').innerHTML = '';
+  const rij = (k, kop, uit) => `<label class="schakel"><input type="checkbox" data-lh="${k}" ${st.lh[k] ? 'checked' : ''}><span class="schakel-bol"></span><span><b>${kop}</b><br><span class="klein">${uit}</span></span></label>`;
+  body.innerHTML = `<div class="leeshulp">
+    <p>Hier zet je hulp bij het lezen aan of uit. Dit geldt alleen voor ${SPELER}.</p>
+    ${rij('ruim', 'Grotere letters en meer ruimte', 'Teksten en vragen worden groter, met meer ruimte tussen letters, woorden en regels.')}
+    ${rij('voorlees', 'Voorleesknop', stemKan() ? 'Bij teksten en vragen komt een knop om ze te laten voorlezen. Bij spelling wordt alleen de opdracht voorgelezen.' : 'Dit apparaat heeft geen Nederlandse voorleesstem, dus deze knop werkt hier niet.')}
+    ${rij('flits', 'Flitswoorden langer in beeld', 'Flitswoorden blijven anderhalf keer zo lang staan.')}
+    <div class="knoppen"><button class="knop knop-groen" id="lh-klaar">Klaar</button></div></div>`;
+  body.querySelectorAll('[data-lh]').forEach(c => c.addEventListener('change', () => { st.lh[c.dataset.lh] = c.checked; pasLeeshulpToe(); bewaarNu(); }));
+  $('#lh-klaar').addEventListener('click', () => sluitOefen());
+}
+$('#btn-leeshulp').addEventListener('click', openLeeshulp);
+
+let geladen = false;
+function ontdek(d) {
+  const c = d.t[0] + d.lv;
+  if (st.boek.includes(c)) return;
+  st.boek += c;
+  if (d.lv >= 2 && st.introGezien && geladen) setTimeout(() => lisa(`Nieuw in je ontdekkingsboek: ${KETENS[d.t].namen[d.lv - 1]}.`), 900);
+  bewaarNu();
+}
+function openBoek() {
+  if (sessie) return;
+  openOefen('Ontdekkingsboek');
+  const totaal = Object.values(KETENS).reduce((a, k) => a + k.max, 0);
+  $('#oefen-status').innerHTML = `<span class="klein boek-teller">${st.boek.length / 2} van ${totaal}</span>`;
+  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs' };
+  body.innerHTML = `<div class="boek">${Object.entries(KETENS).map(([t, k]) => `<section class="boek-rij"><h3>${titels[t] || t}</h3><div class="boek-items">${k.namen.map((n, i) => {
+    const ok = st.boek.includes(t[0] + (i + 1));
+    return `<figure class="boek-item ${ok ? '' : 'onbekend'}"><img src="assets/${t}${i + 1}.webp" alt=""><figcaption>${ok ? n : '?'}</figcaption></figure>`;
+  }).join('<span class="boek-pijl">›</span>')}</div></section>`).join('')}
+    <p class="klein">Sleep drie dezelfde dingen bij elkaar om iets nieuws te ontdekken.</p></div>`;
+}
+$('#btn-boek').addEventListener('click', openBoek);
+
+function nieuwMistveld() {
+  if (Math.floor(st.groeiTotaal / GROEI_PER_VLAK) < MIST_VLAKKEN.length) return;
+  st.mvNr++; st.groeiTotaal = 0;
+  const vlakIdx = MIST_VLAKKEN.flat();
+  const leeg = vlakIdx.filter(i => !st.veld[i]);
+  leeg.forEach(i => { st.mist[i] = true; });
+  const schat = [{ t: 'kist' }, { t: kies(['rots', 'stronk']) }, { t: 'struik' }, { t: kies(['kip', 'zaad']), lv: 2 }, { t: 'munt', lv: Math.min(3, 1 + Math.floor(st.mvNr / 2)) }];
+  const plekken = leeg.slice().sort(() => Math.random() - .5);
+  schat.forEach((d, j) => { if (plekken[j] != null) st.veld[plekken[j]] = d; });
+  if (!leeg.length) { st.energie += 10; tekenVoorraad(); }
+  tekenAlles(); bewaarNu();
+  lisa(leeg.length ? `Kijk, achter de beek hangt nieuwe mist. Dit is mistveld ${st.mvNr}. Daaronder liggen vast nieuwe schatten.` : 'Je hele vallei is vrij. Als beloning krijg je 10 energie.');
+}
+
 /* ======================================================================
    PLEKKEN OP DE BOERDERIJ en HET KLUSSENBORD
    ====================================================================== */
@@ -1123,7 +1235,7 @@ function openPlek(k) {
     geld: 'Bij de marktkraam reken je met geld: betalen, wisselgeld en aanbiedingen.',
     tijd: 'In de koeienstal oefen je klokkijken, tijd en de kalender.',
     meten: 'Bij de silo en de melktank meet en weeg je, en lees je grafieken af.',
-    spelling: 'Bij de brievenbus schrijf je briefjes voor de buren. Zo oefen je spelling.' + (stemKan() ? '' : ' Dit apparaat heeft geen Nederlandse stem, daarom kies je hier het goede woord in plaats van het op te schrijven.'),
+    spelling: 'Bij de brievenbus schrijf je briefjes voor de buren. Zo oefen je spelling.' + ' Bij het dictee hoor je het woord en schrijf je het op.',
     woorden: 'In de molen oefen je wat woorden betekenen, en woorden die hetzelfde of juist het tegenovergestelde betekenen.',
     lezen: 'In de hooischuur lees je korte verhalen en teksten. Daarna beantwoord je vragen. Je mag de tekst zo vaak teruglezen als je wilt.',
     snel: 'Bij de tractorschuur oefen je snel lezen. Flitswoorden zie je maar heel even. In de Tractorrace lees je zo veel mogelijk zinnen in één minuut. En bij de Leesminuut lees je hardop een lijst woorden.',
@@ -1219,13 +1331,23 @@ function start() {
       st.ond[k] = o;
     });
     st.klussen = s.kb || null; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
-  } else beginVeld();
+    if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
+    else zetLeeshulp(SPELERS[SID].leeshulp);
+    st.boek = s.bk || ''; st.mvNr = s.mv || 1;
+  } else {
+    beginVeld();
+    const sn = SPELERS[SID].start;
+    [st.tafels, ...Object.values(st.ond)].forEach(o => { o.niv = sn; o.start = sn; });
+    zetLeeshulp(SPELERS[SID].leeshulp);
+  }
+  pasLeeshulpToe();
   // testmogelijkheid: ?niveau=M7 (komt later in het ouderscherm)
   const nq = (q.get('niveau') || '').toUpperCase();
   if (NIVEAUS.includes(nq)) [st.tafels, ...Object.values(st.ond)].forEach(o => { o.niv = NIVEAUS.indexOf(nq); o.start = o.niv; o.hist = []; });
   $('#spelernaam').textContent = SPELER;
   bouwVeld(); tekenPlekken(); tekenAlles();
   if (!st.introGezien) speelIntro(0); else lisa(`Welkom terug, ${SPELER}! ${standaardTip()}`);
+  geladen = true; bewaarNu();
 }
 
 /* testhaak */
@@ -1235,5 +1357,5 @@ window.render_game_to_text = () => JSON.stringify({
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
 
-start();
+kiesSpeler();
 })();

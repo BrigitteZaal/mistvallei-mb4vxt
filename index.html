@@ -16,6 +16,7 @@
       <span class="titel-de">De</span> Mistvallei
       <span class="titel-van">van <b id="spelernaam">Tijs</b></span>
     </div>
+    <div class="top-knoppen"><button class="knop knop-klein knop-licht" id="btn-leeshulp">Leeshulp</button><button class="knop knop-klein knop-licht" id="btn-wissel">Andere speler</button></div>
     <div class="voorraad" aria-label="Voorraad">
       <div class="pil pil-energie" id="pil-energie" title="Energie"><img src="assets/energie.webp" alt=""><span id="v-energie">0</span></div>
       <div class="pil" title="Munten"><img src="assets/munt1.webp" alt=""><span id="v-munten">0</span></div>
@@ -29,7 +30,7 @@
       <div class="veld-holder">
         <div class="veld" id="veld"></div>
         <div class="kaart mist-kaart">
-        <div class="mist-rij"><h2>De mist trekt op</h2><span class="klein" id="mist-tekst"></span></div>
+        <div class="mist-rij"><h2 id="mist-titel">De mist trekt op</h2><span class="klein" id="mist-tekst"></span></div>
         <div class="balk"><div class="balk-vul" id="mist-balk"></div></div>
       </div>
       </div>
@@ -52,7 +53,7 @@
       </div>
 
       <div class="kaart">
-        <h2>De boerderij</h2>
+        <div class="klus-kop"><h2>De boerderij</h2><button class="knop knop-klein knop-licht" id="btn-boek">Ontdekkingsboek</button></div>
         <div class="plekken" id="plekken"></div>
       </div>
 
@@ -77,12 +78,22 @@
   </div>
 </div>
 
+<!-- Wie speelt er? -->
+<div class="overlay kies-speler" id="kies-speler" hidden>
+  <div class="kies-doos">
+    <img class="kies-lisa" src="assets/lisa_kop.webp" alt="Boerin Lisa">
+    <h2>Wie speelt er?</h2>
+    <div class="speler-kaarten" id="speler-kaarten"></div>
+  </div>
+</div>
+
 <div class="sleep-kloon" id="sleep-kloon"></div>
 <div id="vliegers"></div>
 
 <script src="reken.js"></script>
 <script src="taal_data.js"></script>
 <script src="taal.js"></script>
+<script src="stem/clips.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

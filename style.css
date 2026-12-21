@@ -356,3 +356,48 @@ h2 { font-family: var(--kop); font-weight: 800; font-size: 1.25rem; margin: 0 0 
   .tractor-zin { font-size: 1.3rem; }
   .flits-woord { font-size: 2rem; }
 }
+
+/* ---------- stap 4: spelers, leeshulp, boek ---------- */
+.top-knoppen { display: flex; gap: 6px; margin-left: auto; margin-right: 8px; }
+.top-knoppen .knop { font-size: .85rem; padding: 4px 10px; color: var(--inkt); }
+.kies-speler { z-index: 60; }
+.kies-doos { background: var(--creme); border: 4px solid #4d2c14; border-radius: 22px; padding: 22px 26px 26px; text-align: center; max-width: 560px; width: calc(100% - 32px); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.kies-lisa { width: 90px; height: 90px; border-radius: 50%; border: 3px solid #4d2c14; background: #fff; object-fit: cover; }
+.kies-doos h2 { font-size: 1.8rem; margin: 8px 0 14px; }
+.speler-kaarten { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.speler-kaart { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; background: #fff; border: 3px solid #4d2c14; border-radius: 18px; box-shadow: 0 5px 0 #4d2c14; color: var(--inkt); }
+.speler-kaart:active { transform: translateY(3px); box-shadow: 0 2px 0 #4d2c14; }
+.speler-kaart img { width: 96px; height: 96px; object-fit: contain; }
+.speler-naam { font-family: var(--kop); font-weight: 800; font-size: 1.7rem; line-height: 1; }
+.leeshulp p { margin: 0 0 12px; }
+.schakel { display: flex; gap: 12px; align-items: flex-start; padding: 12px; background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; margin-bottom: 10px; cursor: pointer; }
+.schakel input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.schakel-bol { flex: none; width: 52px; height: 30px; border-radius: 15px; background: #cbb894; position: relative; border: 2px solid #4d2c14; transition: background .2s; }
+.schakel-bol::after { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid #4d2c14; transition: left .2s; }
+.schakel input:checked + .schakel-bol { background: var(--groen-knop); }
+.schakel input:checked + .schakel-bol::after { left: 24px; }
+.schakel input:focus-visible + .schakel-bol { outline: 3px solid #2f7fd8; outline-offset: 2px; }
+.voorlees { margin: 0 0 10px; justify-self: start; width: auto; }
+.leestekst .voorlees { float: right; margin: 0 0 6px 8px; }
+body.ruim .oefen-body { letter-spacing: .05em; word-spacing: .16em; }
+body.ruim .vraag-tekst, body.ruim .taal-zin { font-size: 1.3rem; line-height: 1.7; }
+body.ruim .leestekst { font-size: 1.3rem; line-height: 1.9; }
+body.ruim .keuze-lang .keuze-knop { font-size: 1.15rem; line-height: 1.5; }
+body.ruim .tractor-zin { font-size: 1.8rem; line-height: 1.6; }
+body.ruim .lm-kaart { font-size: 1.45rem; gap: 8px 10px; }
+body.ruim .ballon p { font-size: 1.08rem; line-height: 1.6; letter-spacing: .03em; }
+.boek-rij { margin-bottom: 14px; }
+.boek-rij h3 { font-family: var(--kop); margin: 0 0 6px; color: var(--groen-knop); }
+.boek-items { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.boek-item { margin: 0; width: 96px; text-align: center; background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; padding: 6px 4px; }
+.boek-item img { width: 64px; height: 64px; object-fit: contain; }
+.boek-item figcaption { font-size: .85rem; font-weight: 700; line-height: 1.15; min-height: 2.3em; display: grid; place-items: center; }
+.boek-item.onbekend img { filter: brightness(0) opacity(.22); }
+.boek-item.onbekend figcaption { color: #a58a5c; font-size: 1.2rem; }
+.boek-pijl { font-size: 1.4rem; color: #b08550; font-weight: 800; }
+.boek-teller { color: #fff3d6; font-weight: 700; }
+@media (max-width: 560px) {
+  .top-knoppen { order: 3; margin: 0; width: 100%; justify-content: flex-end; }
+  .boek-item { width: 58px; } .boek-item img { width: 44px; height: 44px; } .boek-pijl { display: none; }
+  .speler-kaart img { width: 70px; height: 70px; }
+}
