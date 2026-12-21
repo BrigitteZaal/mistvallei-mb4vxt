@@ -1,4 +1,4 @@
-/* De Mistvallei — stap 1 en 2: speelveld, samenvoegen, energie en de rekenplekken */
+/* De Mistvallei — oefenspel voor de Cito-toets (rekenen, taal, lezen) voor Tijs en Finn */
 (() => {
 'use strict';
 
@@ -61,7 +61,7 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
-  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1,
+  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [],
   ond: {}, klussen: null,
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -102,7 +102,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, mv: st.mvNr,
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
     koekZet(COOKIE, JSON.stringify(s));
   } catch (e) {}
@@ -616,7 +616,9 @@ function kiesSoort() {
   sessie.vorige = s; return s;
 }
 function volgendeVraag() {
+  if (sessie.soort === 'show' && sessie.nr >= sessie.totaal) return eindeShow();
   if (sessie.nr >= sessie.totaal) return eindeBestelling();
+  if (sessie.soort === 'show') sessie.ond = sessie.lijst[sessie.nr];
   let v;
   const o = ondState(sessie.ond);
   if (sessie.nuMakkelijker) { v = maakAlgemeen(sessie.ond, o.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
@@ -638,6 +640,7 @@ function tekenStatus() {
   const s = $('#oefen-status'); s.innerHTML = '';
   for (let k = 0; k < sessie.totaal; k++) {
     const u = sessie.uitslag[k];
+    if (sessie.soort === 'show') { s.insertAdjacentHTML('beforeend', `<span class="stip ${u != null ? 'gedaan' : k === sessie.nr ? 'nu' : ''}"></span>`); continue; }
     s.insertAdjacentHTML('beforeend', `<span class="stip ${u === 1 ? 'goed' : u === 0 ? 'mis' : k === sessie.nr ? 'nu' : ''}"></span>`);
   }
 }
@@ -756,6 +759,7 @@ function waarde(s) { return s === '' ? NaN : Number(s.replace(',', '.')); }
 
 function controleer() {
   if (sessie.soort === 'race') return controleerRace();
+  if (sessie.soort === 'show') return controleerShow();
   const v = sessie.vraag, terug = $('#terug');
   if (sessie.invoer === '') return;
   const goed = v.keuzes || v.invoer === 'letters' ? sessie.invoer === v.ant : Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
@@ -1237,6 +1241,242 @@ function nieuwMistveld() {
   lisa(leeg.length ? `Kijk, achter de beek hangt nieuwe mist. Dit is mistveld ${st.mvNr}. Daaronder liggen vast nieuwe schatten.` : 'Je hele vallei is vrij. Als beloning krijg je 10 energie.');
 }
 
+
+/* ======================================================================
+   OEFENTIJD bijhouden (alleen actieve tijd, per dag)
+   ====================================================================== */
+let laatsteActie = 0;
+function telTijd() {
+  if (oefen.hidden || !sessie) { laatsteActie = 0; return; }
+  const nu = Date.now();
+  if (laatsteActie) { const d = Math.min(nu - laatsteActie, 45000); const k = dagNr(); st.dg[k] = (st.dg[k] || 0) + Math.round(d / 1000); }
+  laatsteActie = nu;
+}
+document.addEventListener('pointerdown', telTijd, true);
+document.addEventListener('keydown', telTijd, true);
+
+/* ======================================================================
+   DE LANDBOUWSHOW — een korte oefentoets met alles door elkaar
+   ====================================================================== */
+function startShow() {
+  if (sessie) return;
+  audio();
+  openOefen('De Landbouwshow');
+  $('#oefen-status').innerHTML = '';
+  const vorige = st.show.length ? st.show[st.show.length - 1] : null;
+  body.innerHTML = `<div class="einde"><img class="groot" src="assets/kip5.webp" alt="">
+    <h3>De Landbouwshow</h3><p>Op de show laat je zien wat je kunt. Je krijgt 12 vragen over rekenen en taal door elkaar, net als bij de toets.<br>Je hoort pas aan het eind hoe het ging. Neem rustig de tijd.${vorige ? `<br><span class="klein">Vorige keer had je er ${vorige[1]} van de ${vorige[2]} goed.</span>` : ''}</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="show-start">Doe mee</button></div></div>`;
+  $('#show-start').addEventListener('click', () => {
+    const lijst = window.MV_TAALHULP.schud(['tafels', 'getallen', 'getallen', 'geld', 'tijd', 'meten', 'spelling', 'spelling', 'woorden', 'woorden']).concat(['lezen', 'lezen']);
+    sessie = { soort: 'show', lijst, ond: lijst[0], nr: 0, totaal: lijst.length, uitslag: [], energie: 0, log: [] };
+    volgendeVraag();
+  });
+}
+function controleerShow() {
+  const v = sessie.vraag;
+  if (sessie.invoer === '') return;
+  const goed = v.keuzes || v.invoer === 'letters' ? sessie.invoer === v.ant : Math.abs(waarde(sessie.invoer) - v.ant) < 1e-9;
+  if (v.keuzes && sessie.gekozen) sessie.gekozen.classList.add('gekozen');
+  registreer(goed);
+  sessie.uitslag[sessie.nr] = goed ? 1 : 0;
+  sessie.log.push({ ond: sessie.ond, vraag: platteTekst((v.tekst || '') + ' ' + (v.som || '')).slice(0, 140), ant: antTonen(v), jij: v.keuzes || v.invoer === 'letters' ? sessie.invoer : (v.vorm === 'geld' ? '€ ' : '') + sessie.invoer, goed });
+  geluid.tik();
+  const t = $('#terug'); if (t) { t.className = 'terugkoppeling'; t.textContent = 'Genoteerd.'; }
+  sessie.wacht = true;
+  setTimeout(() => { if (!sessie || sessie.soort !== 'show') return; sessie.wacht = false; sessie.nr++; volgendeVraag(); }, 600);
+}
+function eindeShow() {
+  const goed = sessie.uitslag.filter(x => x === 1).length, tot = sessie.totaal;
+  st.show.push([dagNr(), goed, tot]);
+  const lint = goed >= 11 ? ['goud', 'Gouden lint'] : goed >= 9 ? ['zilver', 'Zilveren lint'] : goed >= 7 ? ['brons', 'Bronzen lint'] : ['groen', 'Deelnemerslint'];
+  const e = 4 + goed; st.energie += e; groeiNa(goed); tekenVoorraad();
+  const vrij = sessie.mistVrij || [];
+  sessie.wacht = true;
+  const fout = sessie.log.filter(x => !x.goed);
+  body.innerHTML = `<div class="einde show-einde"><div class="lint lint-${lint[0]}"><span>${goed}</span></div>
+    <h3>${lint[1]}</h3>
+    <p>Je had er <b>${goed} van de ${tot}</b> goed. Je verdiende <b>${e} energie</b>.</p>
+    ${fout.length ? `<details class="nakijk"><summary>Bekijk wat nog niet goed ging (${fout.length})</summary><ul>${fout.map(x => `<li><span class="klein">${PLEK[x.ond].naam}</span><br>${x.vraag}<br>Jij: <s>${x.jij}</s> &nbsp; Goed: <b>${x.ant}</b></li>`).join('')}</ul></details>` : '<p>Alles goed. Wat knap.</p>'}
+    <div class="knoppen"><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+  $('#oefen-status').innerHTML = '';
+  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); });
+  bewaarNu();
+}
+$('#btn-show').addEventListener('click', startShow);
+
+/* ======================================================================
+   OUDERSCHERM
+   ====================================================================== */
+const TOETS_DAG = Math.floor(Date.UTC(2027, 0, 18) / 864e5); // maandag 18 januari 2027
+const NAAM_OND = { tafels: 'Tafels en delen', getallen: 'Getallen en bewerkingen', geld: 'Geld', tijd: 'Tijd en kalender', meten: 'Meten, wegen en grafieken', spelling: 'Spelling', woorden: 'Woordenschat', lezen: 'Begrijpend lezen', snel: 'Snel lezen (flitswoorden)' };
+const datumVan = d => new Date(d * 864e5).toLocaleDateString('nl-NL', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+function spelerData(id) {
+  if (id === SID) { bewaarNu(); }
+  return leesCookie(id);
+}
+function schrijfSpelerData(id, s) { koekZet('mistvallei_' + id, JSON.stringify(s)); }
+function ondUit(s, k) {
+  if (k === 'tafels') { const n = s.n || {}; return { niv: n.niv || 0, hist: n.hist || [], goed: n.goed || 0, tot: n.tot || 0, laatst: n.laatst || 0 }; }
+  const x = s.od && s.od[k];
+  if (!x) return { niv: 0, hist: [], goed: 0, tot: 0, laatst: 0 };
+  if (!Array.isArray(x)) return { niv: x.niv, hist: x.hist || [], goed: x.goed || 0, tot: x.tot || 0, laatst: x.laatst || 0 };
+  return { niv: x[0], hist: [...String(x[1] || '')].map(Number), goed: x[5] || 0, tot: x[6] || 0, laatst: x[4] || 0 };
+}
+function zetNiveauIn(s, k, niv) {
+  if (k === 'tafels') { s.n = Object.assign(s.n || {}, { niv, start: niv, hist: [] }); return; }
+  let x = s.od[k];
+  if (!Array.isArray(x)) x = [0, '', 0, 0, 0, 0, 0, 0, ''];
+  x[0] = niv; x[1] = ''; x[3] = niv; s.od[k] = x;
+}
+function dagenUit(s) { const d = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [a, b] = x.split('-'); d[a] = +b; }); return d; }
+
+function openOuders() {
+  if (sessie) return;
+  openOefen('Ouderscherm');
+  $('#oefen-status').innerHTML = '';
+  const pin = koekLees('mv_ouder');
+  if (!pin) {
+    body.innerHTML = `<div class="ouder-pin"><p>Kies een pincode van 4 cijfers voor het ouderscherm. Zo kunnen de jongens hier niet zomaar komen.</p>
+      <input id="pin1" inputmode="numeric" maxlength="4" autocomplete="off" class="pin-veld" aria-label="Nieuwe pincode"><div class="knoppen"><button class="knop knop-groen" id="pin-ok">Bewaar pincode</button></div><p class="klein" id="pin-tip"></p></div>`;
+    $('#pin1').focus();
+    $('#pin-ok').addEventListener('click', () => { const v = $('#pin1').value; if (!/^\d{4}$/.test(v)) { $('#pin-tip').textContent = 'Gebruik precies 4 cijfers.'; return; } koekZet('mv_ouder', v); toonOuders(SID); });
+    return;
+  }
+  body.innerHTML = `<div class="ouder-pin"><p>Typ de pincode voor het ouderscherm.</p>
+    <input id="pin1" type="password" inputmode="numeric" maxlength="4" autocomplete="off" class="pin-veld" aria-label="Pincode"><p class="klein" id="pin-tip"></p></div>`;
+  $('#pin1').focus();
+  $('#pin1').addEventListener('input', e => { if (e.target.value.length === 4) { if (e.target.value === pin) toonOuders(SID); else { $('#pin-tip').textContent = 'Die code klopt niet.'; e.target.value = ''; } } });
+}
+function toonOuders(id) {
+  const s = spelerData(id) || {};
+  const nu = dagNr();
+  const dagen = dagenUit(s);
+  // weken van maandag tot zondag, vanaf de week van vandaag (of eerder als er al geoefend is) tot de toetsweek
+  const eerste = Math.min(nu, ...Object.keys(dagen).map(Number));
+  const maandag = d => d - ((new Date(d * 864e5).getUTCDay() + 6) % 7);
+  const weken = [];
+  for (let w = maandag(eerste); w < TOETS_DAG; w += 7) weken.push(w);
+  const momenten = Object.values(dagen).filter(x => x >= 600).length;
+  const totMin = Math.round(Object.values(dagen).reduce((a, b) => a + b, 0) / 60);
+  const weekRij = w => {
+    const cel = d => { const sec = dagen[d] || 0, m = Math.round(sec / 60); const cls = d > nu ? 'toekomst' : sec >= 600 ? 'vol' : sec > 0 ? 'half' : ''; return `<td class="dag ${cls} ${d === nu ? 'vandaag' : ''}" title="${datumVan(d)}">${sec ? m + '′' : d > nu ? '' : '·'}</td>`; };
+    const n = [0, 1, 2, 3, 4, 5, 6].filter(i => (dagen[w + i] || 0) >= 600).length;
+    return `<tr><th>${datumVan(w).replace(/^\w+\.? /, '')}</th>${[0, 1, 2, 3, 4, 5, 6].map(i => cel(w + i)).join('')}<td class="wk-tel ${n >= 3 ? 'ok' : ''}">${n}/3</td></tr>`;
+  };
+  const rijen = Object.keys(NAAM_OND).map(k => {
+    const o = ondUit(s, k);
+    const recent = o.hist.length ? Math.round(o.hist.reduce((a, b) => a + b, 0) / o.hist.length * 100) : null;
+    const totaal = o.tot ? Math.round(o.goed / o.tot * 100) : null;
+    return { k, o, recent, totaal };
+  });
+  const geoefend = rijen.filter(r => r.o.tot >= 5).sort((a, b) => (a.recent ?? 100) - (b.recent ?? 100));
+  const zwak = geoefend.slice(0, 2).filter(r => (r.recent ?? 100) < 70).map(r => NAAM_OND[r.k].toLowerCase());
+  const nooit = rijen.filter(r => r.o.tot === 0).map(r => NAAM_OND[r.k].toLowerCase());
+  const lm = s.lm || {};
+  const lmTekst = [1, 2, 3].map(k => (lm[k] || []).length ? `kaart ${k}: ${lm[k].join(', ')}` : '').filter(Boolean).join(' · ') || 'nog niet gedaan';
+  const shows = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));
+  const lhStr = s.lh || (SPELERS[id].leeshulp ? '111' : '000');
+  const dagenTot = TOETS_DAG - nu;
+  body.innerHTML = `<div class="ouders">
+    <div class="ouder-tabs">${Object.entries(SPELERS).map(([sid, p]) => `<button class="knop knop-klein ${sid === id ? 'knop-oranje' : 'knop-licht'}" data-tab="${sid}">${p.naam} <span class="klein">groep ${p.groep}</span></button>`).join('')}</div>
+    <section><h3>Oefenmomenten tot de toets</h3>
+      <p>${dagenTot > 0 ? `Nog <b>${dagenTot} dagen</b> tot de toetsweek van maandag 18 januari.` : 'De toetsweek is begonnen.'} Advies: ongeveer <b>3 oefenmomenten per week van minimaal 10 minuten</b>. Vaker of langer mag altijd.</p>
+      <p>Tot nu toe: <b>${momenten}</b> oefenmoment${momenten === 1 ? '' : 'en'} van 10 minuten of langer, samen <b>${totMin} minuten</b> actief geoefend.</p>
+      <div class="tabel-scroll"><table class="kalender"><thead><tr><th>week van</th><th>ma</th><th>di</th><th>wo</th><th>do</th><th>vr</th><th>za</th><th>zo</th><th>≥10′</th></tr></thead><tbody>${weken.map(weekRij).join('')}</tbody></table></div>
+      <p class="klein">Groen: minimaal 10 minuten geoefend. Oranje: korter. Alleen tijd waarin echt iets gedaan wordt telt mee.</p>
+    </section>
+    <section><h3>Onderdelen en niveau</h3>
+      ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}
+      <div class="tabel-scroll"><table class="onderdelen"><thead><tr><th>Onderdeel</th><th>Niveau</th><th>Laatste 10</th><th>Alles</th><th>Laatst</th></tr></thead><tbody>
+      ${rijen.map(r => `<tr><td>${NAAM_OND[r.k]}</td><td><select data-niv="${r.k}" aria-label="Niveau ${NAAM_OND[r.k]}">${NIVEAUS.map((n, i) => `<option value="${i}" ${i === r.o.niv ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+        <td>${r.recent == null ? '–' : r.recent + '%'}</td><td>${r.totaal == null ? '–' : `${r.totaal}% <span class="klein">(${r.o.tot})</span>`}</td><td>${r.o.laatst ? datumVan(r.o.laatst) : '–'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="klein">Het niveau past zich vanzelf aan: omhoog na 8 van de 10 goed, omlaag als het echt niet lukt. Hier kun je het ook zelf instellen, bijvoorbeeld een onderdeel al op M6 laten oefenen. De jongens zien hun niveau niet.</p>
+    </section>
+    <section><h3>Snel lezen en de Landbouwshow</h3>
+      <p>Leesminuut (woorden per minuut): ${lmTekst}<br>Tractorrace record: ${s.tr || 0} zinnen · Eierrace record: ${s.rr || 0} sommen<br>
+      Landbouwshow: ${shows.length ? shows.map(x => `${datumVan(x[0])}: ${x[1]}/${x[2]}`).join(' · ') : 'nog niet gedaan'}</p>
+    </section>
+    <section><h3>Leeshulp</h3>
+      ${[['ruim', 'Grotere letters en meer ruimte'], ['voorlees', 'Voorleesknop bij teksten en vragen'], ['flits', 'Flitswoorden langer in beeld']].map(([k, t], i) => `<label class="schakel klein-schakel"><input type="checkbox" data-olh="${i}" ${lhStr[i] === '1' ? 'checked' : ''}><span class="schakel-bol"></span><span>${t}</span></label>`).join('')}
+    </section>
+    <section><h3>Verder spelen op een ander apparaat</h3>
+      <p>Met deze code neem je de voortgang van <b>beide jongens</b> mee naar een andere computer of tablet. Kopieer de code, open daar de Mistvallei, ga naar het ouderscherm en plak de code.</p>
+      <div class="knoppen links"><button class="knop knop-licht" id="code-maak">Maak code</button></div>
+      <textarea id="code-uit" class="code-veld" readonly hidden aria-label="Voortgangscode"></textarea>
+      <p class="klein" id="code-tip"></p>
+      <textarea id="code-in" class="code-veld" placeholder="Plak hier een code van een ander apparaat" aria-label="Code plakken"></textarea>
+      <div class="knoppen links"><button class="knop knop-licht" id="code-laad">Code gebruiken</button></div>
+      <p class="klein" id="code-in-tip"></p>
+    </section>
+    <section><h3>Overig</h3>
+      <div class="knoppen links"><button class="knop knop-licht" id="pin-wis">Pincode wijzigen</button><button class="knop knop-rood" id="speler-wis">Voortgang van ${SPELERS[id].naam} wissen</button></div>
+      <p class="klein" id="overig-tip"></p>
+    </section>
+  </div>`;
+  body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => toonOuders(b.dataset.tab)));
+  // actieve speler: direct in het spel aanpassen; andere speler: in diens opslag
+  const pasAan = fn => { const d = leesCookie(id) || leegSpeler(id); fn(d); schrijfSpelerData(id, d); };
+  body.querySelectorAll('[data-niv]').forEach(sel => sel.addEventListener('change', () => {
+    const k = sel.dataset.niv, niv = +sel.value;
+    if (id === SID) { const o = ondState(k); o.niv = niv; o.start = niv; o.hist = []; bewaarNu(); }
+    else pasAan(d => { d.od = d.od || {}; zetNiveauIn(d, k, niv); });
+  }));
+  const LH = ['ruim', 'voorlees', 'flits'];
+  body.querySelectorAll('[data-olh]').forEach(c => c.addEventListener('change', () => {
+    const i = +c.dataset.olh;
+    if (id === SID) { st.lh[LH[i]] = c.checked; pasLeeshulpToe(); bewaarNu(); }
+    else pasAan(d => { const a = (d.lh || lhStr).split(''); a[i] = c.checked ? '1' : '0'; d.lh = a.join(''); });
+  }));
+  $('#code-maak').addEventListener('click', async () => {
+    const c = await maakCode(); const t = $('#code-uit'); t.hidden = false; t.value = c; t.select();
+    try { await navigator.clipboard.writeText(c); $('#code-tip').textContent = 'De code is gekopieerd. Plak hem op het andere apparaat.'; } catch (e) { $('#code-tip').textContent = 'Selecteer de code en kopieer hem.'; }
+  });
+  $('#code-laad').addEventListener('click', async () => {
+    const ok = await leesCode($('#code-in').value.trim());
+    $('#code-in-tip').textContent = ok ? 'De voortgang is overgezet. Kies hierna wie er speelt.' : 'Deze code werkt niet. Kopieer hem nog een keer helemaal.';
+    if (ok) setTimeout(() => { oefen.hidden = true; document.body.style.overflow = ''; sessie = null; zetSessieSpeler(''); gewisseld = true; geladen = false; resetSt(); kiesSpeler(); }, 1200);
+  });
+  $('#pin-wis').addEventListener('click', () => { koekZet('mv_ouder', ''); GEHEUGEN.mv_ouder = null; openOuders(); });
+  $('#speler-wis').addEventListener('click', e => {
+    const b = e.currentTarget;
+    if (!b.dataset.zeker) { b.dataset.zeker = 1; b.textContent = `Zeker weten? Tik nog een keer`; return; }
+    koekZet('mistvallei_' + id, ''); GEHEUGEN['mistvallei_' + id] = null;
+    if (id === SID) { herlaadSpeler(); return; }
+    $('#overig-tip').textContent = `De voortgang van ${SPELERS[id].naam} is gewist.`;
+  });
+}
+function leegSpeler(id) { return { v: 1, e: 6, m: 0, h: 0, s: 0, b: '', mi: '', o: [], n: { niv: SPELERS[id].start, hist: [], hulp: {}, fouten: {}, reeks: 0, start: SPELERS[id].start }, od: {}, nieuw: 1 }; }
+function herlaadSpeler() { oefen.hidden = true; document.body.style.overflow = ''; sessie = null; resetSt(); geladen = false; start(); }
+$('#btn-ouders').addEventListener('click', openOuders);
+
+/* ---------- voortgangscode ---------- */
+const b64 = u8 => { let s = ''; u8.forEach(c => { s += String.fromCharCode(c); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64 = t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function maakCode() {
+  bewaarNu();
+  const alles = {}; Object.keys(SPELERS).forEach(id => { const d = koekLees('mistvallei_' + id); if (d) alles[id] = JSON.parse(d); });
+  const tekst = new TextEncoder().encode(JSON.stringify(alles));
+  if (window.CompressionStream) {
+    try { const buf = await new Response(new Blob([tekst]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return 'MV1.' + b64(new Uint8Array(buf)); } catch (e) {}
+  }
+  return 'MV0.' + b64(tekst);
+}
+async function leesCode(c) {
+  try {
+    c = c.replace(/\s+/g, '');
+    const [kop, data] = [c.slice(0, 4), c.slice(4)];
+    let bytes = unb64(data);
+    if (kop === 'MV1.') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if (kop !== 'MV0.') return false;
+    const alles = JSON.parse(new TextDecoder().decode(bytes));
+    let n = 0;
+    Object.keys(SPELERS).forEach(id => { if (alles[id] && alles[id].v === 1) { schrijfSpelerData(id, alles[id]); n++; } });
+    return n > 0;
+  } catch (e) { return false; }
+}
+
 /* ======================================================================
    PLEKKEN OP DE BOERDERIJ en HET KLUSSENBORD
    ====================================================================== */
@@ -1342,7 +1582,7 @@ function start() {
   const q = new URLSearchParams(location.search);
   if (q.has('reset') && !resetGedaan[SID]) { resetGedaan[SID] = 1; koekZet(COOKIE, ''); GEHEUGEN[COOKIE] = null; }
   const s = laad();
-  if (s) {
+  if (s && !s.nieuw) {
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -1362,11 +1602,18 @@ function start() {
     if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
     else zetLeeshulp(SPELERS[SID].leeshulp);
     st.boek = s.bk || ''; st.mvNr = s.mv || 1;
+    st.dg = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [d, sec] = x.split('-'); st.dg[d] = +sec; });
+    st.show = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));
   } else {
     beginVeld();
     const sn = SPELERS[SID].start;
     [st.tafels, ...Object.values(st.ond)].forEach(o => { o.niv = sn; o.start = sn; });
     zetLeeshulp(SPELERS[SID].leeshulp);
+    if (s && s.nieuw) { // vooraf in het ouderscherm ingesteld
+      if (s.n) st.tafels.niv = st.tafels.start = s.n.niv;
+      Object.entries(s.od || {}).forEach(([k, x]) => { if (st.ond[k] && Array.isArray(x)) { st.ond[k].niv = x[0]; st.ond[k].start = x[3]; } });
+      if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
+    }
   }
   pasLeeshulpToe();
   // testmogelijkheid: ?niveau=M7 (komt later in het ouderscherm)

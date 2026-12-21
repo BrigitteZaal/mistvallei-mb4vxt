@@ -231,6 +231,7 @@ h2 { font-family: var(--kop); font-weight: 800; font-size: 1.25rem; margin: 0 0 
 .einde img.groot { width: 120px; height: 120px; object-fit: contain; }
 .einde h3 { font-family: var(--kop); font-weight: 800; font-size: 1.7rem; margin: 4px 0; }
 .einde p { font-size: 1.15rem; margin: 6px 0 14px; }
+.knoppen { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .einde .knoppen { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
 .race-klok { font-family: var(--kop); font-weight: 800; font-size: 1.3rem; background: #fff3d6; color: var(--inkt); border-radius: 999px; padding: 0 12px; }
@@ -401,3 +402,38 @@ body.ruim .ballon p { font-size: 1.08rem; line-height: 1.6; letter-spacing: .03e
   .boek-item { width: 58px; } .boek-item img { width: 44px; height: 44px; } .boek-pijl { display: none; }
   .speler-kaart img { width: 70px; height: 70px; }
 }
+
+/* ---------- stap 5: show en ouderscherm ---------- */
+.show-kaart { display: flex; align-items: center; gap: 10px; }
+.show-kaart img { width: 54px; height: 54px; object-fit: contain; flex: none; }
+.show-kaart > div { flex: 1; } .show-kaart h2 { margin: 0; } .show-kaart p { margin: 2px 0 0; }
+.ouder-link { display: block; margin: 4px auto 10px; background: none; border: 0; color: #fff3d6; text-decoration: underline; font-size: .85rem; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.6); cursor: pointer; }
+.stip.gedaan { background: #b08550; }
+.keuze-knop.gekozen { background: #fbe3c4; border-color: var(--oranje-donker); }
+.lint { width: 110px; height: 110px; margin: 0 auto 6px; border-radius: 50%; display: grid; place-items: center; border: 6px solid #4d2c14; position: relative; box-shadow: 0 4px 0 #4d2c14; }
+.lint span { font-family: var(--kop); font-weight: 800; font-size: 2.6rem; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.lint-goud { background: #e8b52c; } .lint-zilver { background: #a9b4bd; } .lint-brons { background: #c27a3a; } .lint-groen { background: var(--groen-knop); }
+.show-einde h3 { margin-top: 10px; }
+.nakijk { text-align: left; max-width: 620px; margin: 6px auto 12px; background: #fff; border: 2px solid #e5cf9a; border-radius: 12px; padding: 8px 12px; }
+.nakijk summary { cursor: pointer; font-weight: 700; }
+.nakijk ul { margin: 8px 0 0; padding-left: 18px; } .nakijk li { margin-bottom: 8px; }
+.ouder-pin { text-align: center; max-width: 360px; margin: 10px auto; }
+.pin-veld { font-size: 2rem; letter-spacing: .5em; text-align: center; width: 190px; padding: 8px; border: 3px solid #4d2c14; border-radius: 12px; font-family: var(--kop); }
+.ouders section { background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.ouders h3 { font-family: var(--kop); margin: 0 0 6px; color: var(--groen-knop); font-size: 1.15rem; }
+.ouders p { margin: 0 0 8px; }
+.ouder-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+.tabel-scroll { overflow-x: auto; }
+.kalender, .onderdelen { border-collapse: collapse; width: 100%; font-size: .92rem; }
+.kalender th, .kalender td, .onderdelen th, .onderdelen td { padding: 5px 6px; border-bottom: 1px solid #efe2c4; text-align: left; white-space: nowrap; }
+.kalender td.dag { text-align: center; width: 11%; border: 2px solid #fff; background: #f6efdf; border-radius: 6px; font-weight: 700; }
+.kalender td.vol { background: #bfe3ad; color: #24561a; } .kalender td.half { background: #fbd9a6; color: #7a4a10; }
+.kalender td.toekomst { background: #fbf8f0; color: #c8b796; } .kalender td.vandaag { outline: 2px solid var(--oranje); }
+.wk-tel { text-align: center; font-weight: 700; color: #a58a5c; } .wk-tel.ok { color: var(--groen-knop); }
+.onderdelen select { font: inherit; padding: 2px 4px; border: 2px solid #c9a46a; border-radius: 8px; background: #fffaf0; }
+.advies { background: #fff3d6; border-radius: 10px; padding: 6px 10px; }
+.klein-schakel { padding: 8px 10px; margin-bottom: 6px; align-items: center; }
+.code-veld { width: 100%; min-height: 70px; font-family: ui-monospace, monospace; font-size: .8rem; border: 2px solid #c9a46a; border-radius: 10px; padding: 8px; margin: 6px 0; word-break: break-all; }
+.knoppen.links { justify-content: flex-start; }
+.ouder-tabs .klein { color: inherit; opacity: .85; }
+@media (max-width: 560px) { .kalender th, .kalender td { padding: 4px 3px; font-size: .82rem; } .onderdelen th, .onderdelen td { padding: 4px 4px; font-size: .85rem; } }
