@@ -104,7 +104,7 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
-  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0,
+  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0, hks: 0,
   ond: {}, klussen: null,
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -148,7 +148,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
     schrijfOpslag(SID, s);
   } catch (e) {}
@@ -561,56 +561,65 @@ const SOORTEN_PER_NIVEAU = [
 ];
 function tafelsVoorNiveau(niv) { return niv === 0 ? [2, 3, 4, 5, 10, 1, 2, 5, 10] : [2, 3, 4, 5, 6, 7, 8, 9, 10, 6, 7, 8, 9]; }
 
-function maakVraag(niv, soort, makkelijker = false) {
+/* elke som krijgt hid (de getallen, zoals 7x8) en hniv; met vast = die getallen komt precies dezelfde som terug */
+function maakVraag(niv, soort, makkelijker = false, vast = null) {
+  let hid = null;
+  const g = maak => { const l = vast || maak(); hid = l.join('x'); return l; };
+  const v = bouwSom(niv, soort, makkelijker, g);
+  v.hid = hid; v.hniv = niv;
+  return v;
+}
+const somUitId = (soort, id) => { try { const l = id.split('x').map(Number); return l.length > 1 && l.every(x => Number.isFinite(x)) ? maakVraag(0, soort, false, l) : null; } catch (e) { return null; } };
+function bouwSom(niv, soort, makkelijker, g) {
   const tf = makkelijker ? [2, 5, 10, 3, 4] : tafelsVoorNiveau(niv);
-  const a = r(makkelijker ? 2 : 2, makkelijker ? 6 : 10), b = kies(tf);
+  const a0 = r(2, makkelijker ? 6 : 10), b0 = kies(tf);
   switch (soort) {
     case 'eieren': {
-      const doos = makkelijker ? kies([2, 5, 10]) : kies(niv === 0 ? [2, 3, 4, 5, 10] : [4, 6, 8, 10, 3, 5]);
-      const n = r(2, makkelijker ? 5 : 8);
+      const [n, doos] = g(() => [r(2, makkelijker ? 5 : 8), makkelijker ? kies([2, 5, 10]) : kies(niv === 0 ? [2, 3, 4, 5, 10] : [4, 6, 8, 10, 3, 5])]);
       return { soort, tekst: `${kies(['Opa Sjors', 'Bakker Mees', 'Buurvrouw Fatma'])} wil ${n} doosjes eieren. In elk doosje passen ${doos} eieren. Hoeveel eieren zijn dat samen?`,
         som: `${n} × ${doos} =`, ant: n * doos, plaatje: { type: 'doosjes', n, per: doos }, uitleg: uitlegKeer(n, doos) };
     }
-    case 'keer': return { soort, som: `${a} × ${b} =`, ant: a * b, plaatje: { type: 'doosjes', n: a, per: b }, uitleg: uitlegKeer(a, b) };
+    case 'keer': { const [a, b] = g(() => [a0, b0]); return { soort, som: `${a} × ${b} =`, ant: a * b, plaatje: { type: 'doosjes', n: a, per: b }, uitleg: uitlegKeer(a, b) }; }
     case 'ontbreekt': {
-      const p = makkelijker ? kies([2, 5, 10]) : b, q = r(2, makkelijker ? 6 : 10);
+      const [q, p] = g(() => [r(2, makkelijker ? 6 : 10), makkelijker ? kies([2, 5, 10]) : b0]);
       return { soort, som: `… × ${p} = ${p * q}`, ant: q, vraagVorm: 'ontbreekt', p, q,
         plaatje: { type: 'doosjes', n: q, per: p }, uitleg: `Welk getal keer ${p} is ${p * q}? Tel in sprongen van ${p}: ${sprongen(p, q)}. Dat zijn ${q} sprongen, dus ${q} × ${p} = ${p * q}.` };
     }
     case 'verdeel': {
-      const mand = makkelijker ? kies([2, 5]) : kies([2, 3, 4, 5]), per = r(2, makkelijker ? 5 : 8);
+      const [per, mand] = g(() => [r(2, makkelijker ? 5 : 8), makkelijker ? kies([2, 5]) : kies([2, 3, 4, 5])]);
       return { soort, tekst: `Lisa heeft ${mand * per} eieren. Ze verdeelt ze eerlijk over ${mand} mandjes. Hoeveel eieren komen er in elk mandje?`,
         som: `${mand * per} : ${mand} =`, ant: per, plaatje: { type: 'mandjes', totaal: mand * per, mand }, uitleg: `Leg steeds één ei in elk mandje, tot ze op zijn. Of denk aan de tafel van ${mand}: ${per} × ${mand} = ${mand * per}. Dus komen er ${per} in elk mandje.` };
     }
     case 'deel': {
-      const p = makkelijker ? kies([2, 5, 10]) : b, q = r(2, makkelijker ? 6 : 10);
+      const [q, p] = g(() => [r(2, makkelijker ? 6 : 10), makkelijker ? kies([2, 5, 10]) : b0]);
       return { soort, som: `${p * q} : ${p} =`, ant: q, plaatje: { type: 'doosjes', n: q, per: p }, uitleg: `${p * q} : ${p} betekent: hoe vaak past ${p} in ${p * q}? Denk aan de tafel van ${p}: ${q} × ${p} = ${p * q}. Dus ${p * q} : ${p} = ${q}.` };
     }
     case 'tientallen': {
-      if (Math.random() < .5) { const x = r(2, 9), y = r(2, 9) * 10; return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `${x} × ${y} is ${x} × ${y / 10} tientallen. ${x} × ${y / 10} = ${x * y / 10}, dus ${x * y / 10} tientallen = ${x * y}.` }; }
-      const x = r(2, 9), y = r(2, 9); return { soort, som: `${x * y * 10} : ${x} =`, ant: y * 10, uitleg: `Denk zonder de nul: ${x * y} : ${x} = ${y}. Er stonden tientallen, dus het antwoord is ${y * 10}.` };
+      const [keer, x, y1] = g(() => [Math.random() < .5 ? 1 : 0, r(2, 9), r(2, 9)]);
+      if (keer) { const y = y1 * 10; return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `${x} × ${y} is ${x} × ${y / 10} tientallen. ${x} × ${y / 10} = ${x * y / 10}, dus ${x * y / 10} tientallen = ${x * y}.` }; }
+      const y = y1; return { soort, som: `${x * y * 10} : ${x} =`, ant: y * 10, uitleg: `Denk zonder de nul: ${x * y} : ${x} = ${y}. Er stonden tientallen, dus het antwoord is ${y * 10}.` };
     }
-    case 'keer2': { const x = r(12, 19), y = r(3, 9); return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `Splits ${x} in 10 en ${x - 10}. 10 × ${y} = ${10 * y} en ${x - 10} × ${y} = ${(x - 10) * y}. Samen ${x * y}.` }; }
-    case 'deel2': { const y = kies([2, 3, 4, 5, 6]), q = r(11, 19); const x = y * q; return { soort, som: `${x} : ${y} =`, ant: q, uitleg: `Splits ${x} in ${y * 10} en ${x - y * 10}. ${y * 10} : ${y} = 10 en ${x - y * 10} : ${y} = ${q - 10}. Samen ${q}.` }; }
+    case 'keer2': { const [x, y] = g(() => [r(12, 19), r(3, 9)]); return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `Splits ${x} in 10 en ${x - 10}. 10 × ${y} = ${10 * y} en ${x - 10} × ${y} = ${(x - 10) * y}. Samen ${x * y}.` }; }
+    case 'deel2': { const [q, y] = g(() => [r(11, 19), kies([2, 3, 4, 5, 6])]); const x = y * q; return { soort, som: `${x} : ${y} =`, ant: q, uitleg: `Splits ${x} in ${y * 10} en ${x - y * 10}. ${y * 10} : ${y} = 10 en ${x - y * 10} : ${y} = ${q - 10}. Samen ${q}.` }; }
     case 'rest': {
-      const doos = kies([4, 6, 8, 5]), vol = r(3, 9), over = r(1, doos - 1), tot = doos * vol + over;
+      const [vol, doos, over] = g(() => { const d = kies([4, 6, 8, 5]); return [r(3, 9), d, r(1, d - 1)]; }), tot = doos * vol + over;
       return { soort, tekst: `Er liggen ${tot} eieren. In een doosje passen er ${doos}. Hoeveel doosjes kun je helemaal vol maken?`, som: `${tot} : ${doos} = … rest …`, ant: vol,
         uitleg: `${vol} × ${doos} = ${vol * doos}, dat past. ${vol + 1} × ${doos} = ${(vol + 1) * doos}, dat is te veel. Er blijven ${over} eieren over. Dus ${vol} volle doosjes.` };
     }
-    case 'keer3': { const x = kies([12, 15, 25, 11, 14, 21]), y = kies([12, 13, 15, 16, 24, 25]); return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `Splits ${y} in ${Math.floor(y / 10) * 10} en ${y % 10}. ${x} × ${Math.floor(y / 10) * 10} = ${x * Math.floor(y / 10) * 10} en ${x} × ${y % 10} = ${x * (y % 10)}. Samen ${x * y}.` }; }
-    case 'deel3': { const y = kies([3, 4, 6, 7, 8]), q = r(21, 69); const x = y * q; const h = Math.floor(q / 10) * 10; return { soort, som: `${x} : ${y} =`, ant: q, uitleg: `Splits ${x} in ${h * y} en ${x - h * y}. ${h * y} : ${y} = ${h} en ${x - h * y} : ${y} = ${q - h}. Samen ${q}.` }; }
+    case 'keer3': { const [x, y] = g(() => [kies([12, 15, 25, 11, 14, 21]), kies([12, 13, 15, 16, 24, 25])]); return { soort, som: `${x} × ${y} =`, ant: x * y, uitleg: `Splits ${y} in ${Math.floor(y / 10) * 10} en ${y % 10}. ${x} × ${Math.floor(y / 10) * 10} = ${x * Math.floor(y / 10) * 10} en ${x} × ${y % 10} = ${x * (y % 10)}. Samen ${x * y}.` }; }
+    case 'deel3': { const [q, y] = g(() => [r(21, 69), kies([3, 4, 6, 7, 8])]); const x = y * q; const h = Math.floor(q / 10) * 10; return { soort, som: `${x} : ${y} =`, ant: q, uitleg: `Splits ${x} in ${h * y} en ${x - h * y}. ${h * y} : ${y} = ${h} en ${x - h * y} : ${y} = ${q - h}. Samen ${q}.` }; }
     case 'nullen': {
-      const x = r(2, 9), y = r(2, 9), nx = kies([10, 100]), ny = kies([10, 100]);
+      const [x, y, nx, ny] = g(() => [r(2, 9), r(2, 9), kies([10, 100]), kies([10, 100])]);
       const ant = x * nx * y * ny, nul = String(nx).length - 1 + String(ny).length - 1;
       return { soort, som: `${x * nx} × ${y * ny} =`, ant, uitleg: `Eerst zonder nullen: ${x} × ${y} = ${x * y}. Dan de nullen erachter: dat zijn er ${nul}. Dus ${ant}.` };
     }
     case 'komma': {
-      const v = kies([[0.5, kies([8, 12, 14, 18, 22])], [1.5, kies([4, 6, 8, 10])], [2.5, kies([4, 6, 8])], [0.25, kies([8, 12, 16])]]);
+      const v = g(() => kies([[0.5, kies([8, 12, 14, 18, 22])], [1.5, kies([4, 6, 8, 10])], [2.5, kies([4, 6, 8])], [0.25, kies([8, 12, 16])]]));
       const ant = v[0] * v[1];
       const u = v[0] === 0.5 ? `0,5 is de helft. De helft van ${v[1]} is ${ant}.` : v[0] === 0.25 ? `0,25 is een kwart. Een kwart van ${v[1]} is ${ant}.` : `${fmt(v[0])} × ${v[1]} = ${Math.floor(v[0])} × ${v[1]} + de helft van ${v[1]} = ${Math.floor(v[0]) * v[1]} + ${v[1] / 2} = ${ant}.`;
       return { soort, som: `${fmt(v[0])} × ${v[1]} =`, ant, uitleg: u };
     }
-    case 'deel4': { const y = kies([20, 30, 40, 60]), q = r(3, 9) * 10; return { soort, som: `${y * q} : ${y} =`, ant: q, uitleg: `Streep bij allebei een nul weg: ${y * q / 10} : ${y / 10} = ${q}. Het antwoord blijft hetzelfde.` }; }
+    case 'deel4': { const [q, y] = g(() => [r(3, 9) * 10, kies([20, 30, 40, 60])]); return { soort, som: `${y * q} : ${y} =`, ant: q, uitleg: `Streep bij allebei een nul weg: ${y * q / 10} : ${y / 10} = ${q}. Het antwoord blijft hetzelfde.` }; }
   }
 }
 function sprongen(p, q) { const l = []; for (let k = 1; k <= q; k++) l.push(k * p); return l.join(', '); }
@@ -623,15 +632,17 @@ function uitlegKeer(a, b) {
 
 /* fouten herhalen: een woord dat fout ging komt terug, eerst dezelfde dag, dan na 1 dag en dan na 4 dagen.
    Drie keer in één keer goed: van de lijst. Opgeslagen als code + niveau + stap + dag ~ woord. */
-const HW_CODE = { dictee: 'd', kies: 'k', meervoud: 'm', ww: 'w', wwvt: 'v', wwvd: 'x', betekenis: 'b', welkwoord: 'l', synoniem: 'y', tegendeel: 't', uitdrukking: 'u', welkeuitdr: 'r', flits: 'f' };
+const HW_CODE = { dictee: 'd', kies: 'k', meervoud: 'm', ww: 'w', wwvt: 'v', wwvd: 'x', betekenis: 'b', welkwoord: 'l', synoniem: 'y', tegendeel: 't', uitdrukking: 'u', welkeuitdr: 'r', flits: 'f',
+  eieren: 'E', keer: 'K', ontbreekt: 'O', verdeel: 'V', deel: 'D', tientallen: 'T', keer2: 'A', deel2: 'B', rest: 'R', keer3: 'C', deel3: 'F', nullen: 'N', komma: 'M', deel4: 'G' };
+const isSom = soort => /[A-Z]/.test(HW_CODE[soort] || '');
 const HW_SOORT = Object.fromEntries(Object.entries(HW_CODE).map(([a, b]) => [b, a]));
-const HW_GROEP = { kies: 'dictee', welkwoord: 'betekenis', welkeuitdr: 'uitdrukking' }; // zelfde woord, andere vraagvorm
+const HW_GROEP = { kies: 'dictee', welkwoord: 'betekenis', welkeuitdr: 'uitdrukking', eieren: 'keer', verdeel: 'deel' }; // zelfde woord, andere vraagvorm
 const HW_OND = { dictee: 'spelling', kies: 'spelling', meervoud: 'spelling', ww: 'spelling', wwvt: 'spelling', wwvd: 'spelling', flits: 'snel' };
 const HW_WISSEL = { betekenis: 'welkwoord', welkwoord: 'betekenis', uitdrukking: 'welkeuitdr', welkeuitdr: 'uitdrukking' };
-const HW_MAX = 40, HW_WACHT = [0, 1, 4];
-const hwOnd = soort => HW_OND[soort] || 'woorden', hwGroep = soort => HW_GROEP[soort] || soort;
+const HW_MAX = 40, HW_MAX_SOM = 30, HW_WACHT = [0, 1, 4];
+const hwOnd = soort => isSom(soort) ? 'tafels' : HW_OND[soort] || 'woorden', hwGroep = soort => HW_GROEP[soort] || soort;
 const hwTekst = l => l.map(x => `${HW_CODE[x.s]}${x.n}${x.f}${x.d}~${x.id}`).join('|');
-const leesHw = t => String(t || '').split('|').map(x => { const m = /^([a-z])([0-5])([0-2])(\d+)~(.+)$/.exec(x); return m && HW_SOORT[m[1]] ? { s: HW_SOORT[m[1]], n: +m[2], f: +m[3], d: +m[4], id: m[5] } : null; }).filter(Boolean);
+const leesHw = t => String(t || '').split('|').map(x => { const m = /^([a-zA-Z])([0-5])([0-2])(\d+)~(.+)$/.exec(x); return m && HW_SOORT[m[1]] ? { s: HW_SOORT[m[1]], n: +m[2], f: +m[3], d: +m[4], id: m[5] } : null; }).filter(Boolean);
 let vraagTel = 0;
 function onthoud(v, goed) {
   vraagTel++;
@@ -639,11 +650,12 @@ function onthoud(v, goed) {
   const i = st.hw.findIndex(x => x.id === v.hid && hwGroep(x.s) === hwGroep(v.soort)), x = st.hw[i];
   if (!goed) {
     if (x) { x.f = 0; x.d = dagNr(); x.tel = vraagTel; return; }
-    if (st.hw.length >= HW_MAX) st.hw.splice(st.hw.reduce((b, y, j) => (y.f > st.hw[b].f ? j : b), 0), 1); // vol: het best bekende woord eruit
+    const som = isSom(v.soort), soortgenoten = st.hw.filter(y => isSom(y.s) === som); // sommen en woorden hebben elk hun eigen ruimte
+    if (soortgenoten.length >= (som ? HW_MAX_SOM : HW_MAX)) { const weg = soortgenoten.reduce((b, y) => (y.f > b.f ? y : b)); st.hw = st.hw.filter(y => y !== weg); } // vol: het best bekende eruit
     st.hw.push({ s: v.soort, n: v.hniv, f: 0, d: dagNr(), id: v.hid, tel: vraagTel });
   } else if (x && x.d <= dagNr() && vraagTel - (x.tel || -9) > 2) {
     x.f++;
-    if (x.f >= HW_WACHT.length) { st.hw.splice(i, 1); st.hk++; } else { x.d = dagNr() + HW_WACHT[x.f]; x.tel = vraagTel; }
+    if (x.f >= HW_WACHT.length) { st.hw.splice(i, 1); if (isSom(x.s)) st.hks++; else st.hk++; } else { x.d = dagNr() + HW_WACHT[x.f]; x.tel = vraagTel; }
   }
 }
 function herhaalVraag(ond) { // een woord dat aan de beurt is, of null
@@ -652,9 +664,9 @@ function herhaalVraag(ond) { // een woord dat aan de beurt is, of null
   if (!l.length || Math.random() > .65) return null;
   const x = l.sort((a, b) => a.d - b.d)[Math.floor(Math.random() * Math.min(4, l.length))];
   const soort = x.f > 0 && HW_WISSEL[x.s] ? HW_WISSEL[x.s] : x.s;
-  const v = REKEN[ond].maak(x.n, soort, { sessie, gelezen: st.tl, herhaal: x.id });
-  if (v.hid !== x.id) { st.hw = st.hw.filter(y => y !== x); return null; } // woord bestaat niet meer
-  v.terug = true; sessie.vorige = soort;
+  const v = isSom(soort) ? somUitId(soort, x.id) : REKEN[ond].maak(x.n, soort, { sessie, gelezen: st.tl, herhaal: x.id });
+  if (!v || v.hid !== x.id) { st.hw = st.hw.filter(y => y !== x); return null; } // woord bestaat niet meer
+  v.hniv = x.n; v.terug = true; sessie.vorige = soort;
   return v;
 }
 
@@ -966,7 +978,8 @@ function raceVraag() {
   const tf = niv === 0 ? [2, 3, 4, 5, 10] : [2, 3, 4, 5, 6, 7, 8, 9, 10];
   const a = r(1, 10), b = kies(tf);
   const deel = niv >= 1 && Math.random() < .3;
-  sessie.vraag = deel ? { som: `${a * b} : ${b} =`, ant: a } : (Math.random() < .5 ? { som: `${a} × ${b} =`, ant: a * b } : { som: `${b} × ${a} =`, ant: a * b });
+  sessie.vraag = deel ? { soort: 'deel', hid: `${a}x${b}`, som: `${a * b} : ${b} =`, ant: a } : (Math.random() < .5 ? { soort: 'keer', hid: `${a}x${b}`, som: `${a} × ${b} =`, ant: a * b } : { soort: 'keer', hid: `${b}x${a}`, som: `${b} × ${a} =`, ant: a * b });
+  sessie.vraag.hniv = niv;
   sessie.invoer = '';
   body.innerHTML = `<div class="vraag-wrap"><div>
     <p class="vraag-tekst">Goed: <b id="race-goed">${sessie.goed}</b>${st.raceRecord ? ` &nbsp;·&nbsp; record: ${st.raceRecord}` : ''}</p>
@@ -982,6 +995,7 @@ function controleerRace() {
     sessie.mistVrij = (sessie.mistVrij || []).concat(groei(1));
     raceVraag();
   } else {
+    onthoud(sessie.vraag, false); // komt later rustig terug in het kippenhok
     geluid.bijna(); terug.className = 'terugkoppeling bijna'; terug.textContent = `Het was ${sessie.vraag.ant}. Volgende!`;
     sessie.wacht = true;
     setTimeout(() => { if (sessie && sessie.soort === 'race') { sessie.wacht = false; raceVraag(); } }, 900);
@@ -1419,11 +1433,12 @@ function spelerData(id) {
 }
 const schrijfSpelerData = schrijfOpslag;
 function hwLijst(l) {
-  if (!l.length) return '<p class="klein">Er staan nu geen woorden op de lijst.</p>';
+  if (!l.length) return '<p class="klein">Er staan nu geen woorden of sommen op de lijst.</p>';
   const NAAM = { ww: 'tegenwoordige tijd', wwvt: 'verleden tijd', wwvd: 'voltooid deelwoord', meervoud: 'meervoud', synoniem: 'zelfde betekenis', tegendeel: 'tegenovergestelde' };
-  return [['spelling', 'Spelling'], ['woorden', 'Woordenschat'], ['snel', 'Flitswoorden']].map(([k, t]) => {
+  const toon = x => { if (!isSom(x.s)) return x.id; const v = somUitId(x.s, x.id); if (!v) return ''; return x.s === 'rest' ? v.som.replace(' = … rest …', ' (met rest)') : x.s === 'ontbreekt' ? v.som.replace('…', v.ant) : `${v.som} ${antTekst(v)}`; };
+  return [['tafels', 'Tafels en delen'], ['spelling', 'Spelling'], ['woorden', 'Woordenschat'], ['snel', 'Flitswoorden']].map(([k, t]) => {
     const w = l.filter(x => hwOnd(x.s) === k); if (!w.length) return '';
-    return `<p class="hw-kop"><b>${t}</b></p><ul class="hw-lijst">${w.map(x => `<li>${x.id}${NAAM[x.s] ? ` <span class="klein">(${NAAM[x.s]})</span>` : ''} <span class="hw-stip" aria-label="${x.f} van 3 keer goed">${[0, 1, 2].map(i => `<i class="${i < x.f ? 'aan' : ''}"></i>`).join('')}</span></li>`).join('')}</ul>`;
+    return `<p class="hw-kop"><b>${t}</b></p><ul class="hw-lijst">${w.map(x => `<li>${toon(x)}${NAAM[x.s] ? ` <span class="klein">(${NAAM[x.s]})</span>` : ''} <span class="hw-stip" aria-label="${x.f} van 3 keer goed">${[0, 1, 2].map(i => `<i class="${i < x.f ? 'aan' : ''}"></i>`).join('')}</span></li>`).join('')}</ul>`;
   }).join('');
 }
 function ondUit(s, k, id) {
@@ -1512,8 +1527,8 @@ function toonOuders(id) {
       </tbody></table></div>
       <p class="klein">Het niveau past zich vanzelf aan: omhoog na 8 van de 10 goed, omlaag als het echt niet lukt. Hier kun je het ook zelf instellen, bijvoorbeeld een onderdeel al op M6 laten oefenen. De jongens zien hun niveau niet.</p>
     </section>
-    <section><h3>Woorden die terugkomen</h3>
-      <p>Gaat een woord fout, dan komt het dezelfde dag terug, daarna na 1 dag en na nog 4 dagen. Drie keer in één keer goed: dan gaat het van de lijst.${s.hk ? ` Al geleerd: <b>${s.hk}</b> ${s.hk === 1 ? 'woord' : 'woorden'}.` : ''}</p>
+    <section><h3>Woorden en sommen die terugkomen</h3>
+      <p>Gaat een woord of een som uit het kippenhok fout, dan komt die dezelfde dag terug, daarna na 1 dag en na nog 4 dagen. Drie keer in één keer goed: dan gaat die van de lijst.${s.hk || s.hks ? ` Al geleerd: ${[s.hk ? `<b>${s.hk}</b> ${s.hk === 1 ? 'woord' : 'woorden'}` : '', s.hks ? `<b>${s.hks}</b> ${s.hks === 1 ? 'som' : 'sommen'}` : ''].filter(Boolean).join(' en ')}.` : ''}</p>
       ${hwLijst(leesHw(s.hw))}
     </section>
     <section><h3>Snel lezen en de Landbouwshow</h3>
@@ -1736,7 +1751,7 @@ function start() {
     st.klussen = s.kb || null; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
     if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
     else zetLeeshulp(SPELERS[SID].leeshulp);
-    st.hw = leesHw(s.hw); st.hk = s.hk || 0;
+    st.hw = leesHw(s.hw); st.hk = s.hk || 0; st.hks = s.hks || 0;
     st.tl = String(s.tl || '').split('.').filter(Boolean).map(Number);
     st.boek = s.bk || ''; st.mvNr = s.mv || 1;
     st.dg = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [d, sec] = x.split('-'); st.dg[d] = +sec; });
