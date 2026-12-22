@@ -717,7 +717,10 @@ function tekenVraagRekenen() {
   else koppelToetsen();
   koppelVoorlees(v);
 }
-function keuzeHTML(v) { return `<div class="keuze-knoppen">${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${k}</button>`).join('')}</div>`; }
+function keuzeHTML(v) {
+  if (v.keuzeSvg) return `<div class="keuze-knoppen keuze-plaat">${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}" aria-label="Antwoord ${k}"><span class="plaat-letter">${k}</span>${v.keuzeSvg[i]}</button>`).join('')}</div>`;
+  return `<div class="keuze-knoppen">${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${k}</button>`).join('')}</div>`;
+}
 function kiesKeuze(b) {
   if (!sessie || sessie.wacht || b.disabled) return;
   sessie.invoer = sessie.vraag.keuzes[+b.dataset.i]; sessie.gekozen = b;
@@ -865,6 +868,7 @@ function toonLisaUitleg(v) {
     <p>Deze soort ${sessie.ond === 'tafels' ? 'sommen' : 'vragen'} is nog een beetje lastig. Geeft niks, zo gaat het:</p>
     <p>${v.uitleg}</p>
     ${v.plaatje && v.plaatje.type === 'doosjes' && v.plaatje.n * v.plaatje.per <= 60 ? plaatjeHTML(v.plaatje) : ''}${v.svg && !v.svg.startsWith('<table') ? `<div class="tekening-wrap klein">${v.svg}</div>` : ''}
+    ${v.keuzeSvg && v.soort !== 'puzzel' ? `<p>Dit is de goede:</p><div class="tekening-wrap klein">${v.keuzeSvg[v.keuzes.indexOf(v.ant)]}</div>` : ''}
     <p>We doen er nu eentje die wat makkelijker is.</p>
     <div class="ballon-knoppen"><button class="knop knop-groen" id="uitleg-ok">Ik snap het</button></div></div></div>`;
   $('#uitleg-ok').addEventListener('click', () => { sessie.nr++; sessie.nuMakkelijker = v.soort; if (sessie.nr >= sessie.totaal) sessie.totaal++; volgendeVraag(); });
@@ -1320,10 +1324,10 @@ function startShow() {
   $('#oefen-status').innerHTML = '';
   const vorige = st.show.length ? st.show[st.show.length - 1] : null;
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/kip5.webp" alt="">
-    <h3>De Landbouwshow</h3><p>Op de show laat je zien wat je kunt. Je krijgt 12 vragen over rekenen en taal door elkaar, net als bij de toets.<br>Je hoort pas aan het eind hoe het ging. Neem rustig de tijd.${vorige ? `<br><span class="klein">Vorige keer had je er ${vorige[1]} van de ${vorige[2]} goed.</span>` : ''}</p>
+    <h3>De Landbouwshow</h3><p>Op de show laat je zien wat je kunt. Je krijgt 13 vragen over rekenen en taal door elkaar, net als bij de toets.<br>Je hoort pas aan het eind hoe het ging. Neem rustig de tijd.${vorige ? `<br><span class="klein">Vorige keer had je er ${vorige[1]} van de ${vorige[2]} goed.</span>` : ''}</p>
     <div class="knoppen"><button class="knop knop-oranje" id="show-start">Doe mee</button></div></div>`;
   $('#show-start').addEventListener('click', () => {
-    const lijst = window.MV_TAALHULP.schud(['tafels', 'getallen', 'getallen', 'geld', 'tijd', 'meten', 'spelling', 'spelling', 'woorden', 'woorden']).concat(['lezen', 'lezen']);
+    const lijst = window.MV_TAALHULP.schud(['tafels', 'getallen', 'getallen', 'geld', 'tijd', 'meten', 'meetkunde', 'spelling', 'spelling', 'woorden', 'woorden']).concat(['lezen', 'lezen']);
     sessie = { soort: 'show', lijst, ond: lijst[0], nr: 0, totaal: lijst.length, uitslag: [], energie: 0, log: [] };
     volgendeVraag();
   });
@@ -1364,17 +1368,17 @@ $('#btn-show').addEventListener('click', startShow);
    OUDERSCHERM
    ====================================================================== */
 const TOETS_DAG = Math.floor(Date.UTC(2027, 0, 18) / 864e5); // maandag 18 januari 2027
-const NAAM_OND = { tafels: 'Tafels en delen', getallen: 'Getallen en bewerkingen', geld: 'Geld', tijd: 'Tijd en kalender', meten: 'Meten, wegen en grafieken', spelling: 'Spelling', woorden: 'Woordenschat', lezen: 'Begrijpend lezen', snel: 'Snel lezen (flitswoorden)' };
+const NAAM_OND = { tafels: 'Tafels en delen', getallen: 'Getallen en bewerkingen', geld: 'Geld', tijd: 'Tijd en kalender', meten: 'Meten, wegen en grafieken', meetkunde: 'Meetkunde (bouwen, spiegelen, kaart)', spelling: 'Spelling', woorden: 'Woordenschat', lezen: 'Begrijpend lezen', snel: 'Snel lezen (flitswoorden)' };
 const datumVan = d => new Date(d * 864e5).toLocaleDateString('nl-NL', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 function spelerData(id) {
   if (id === SID) { bewaarNu(); }
   return leesCookie(id);
 }
 const schrijfSpelerData = schrijfOpslag;
-function ondUit(s, k) {
+function ondUit(s, k, id) {
   if (k === 'tafels') { const n = s.n || {}; return { niv: n.niv || 0, hist: n.hist || [], goed: n.goed || 0, tot: n.tot || 0, laatst: n.laatst || 0 }; }
   const x = s.od && s.od[k];
-  if (!x) return { niv: 0, hist: [], goed: 0, tot: 0, laatst: 0 };
+  if (!x) return { niv: id ? SPELERS[id].start : 0, hist: [], goed: 0, tot: 0, laatst: 0 };
   if (!Array.isArray(x)) return { niv: x.niv, hist: x.hist || [], goed: x.goed || 0, tot: x.tot || 0, laatst: x.laatst || 0 };
   return { niv: x[0], hist: [...String(x[1] || '')].map(Number), goed: x[5] || 0, tot: x[6] || 0, laatst: x[4] || 0 };
 }
@@ -1427,7 +1431,7 @@ function toonOuders(id) {
     return `<tr><th>${datumVan(w).replace(/^\w+\.? /, '')}</th>${[0, 1, 2, 3, 4, 5, 6].map(i => cel(w + i)).join('')}<td class="wk-tel ${n >= 3 ? 'ok' : ''}">${n}/3</td></tr>`;
   };
   const rijen = Object.keys(NAAM_OND).map(k => {
-    const o = ondUit(s, k);
+    const o = ondUit(s, k, id);
     const recent = o.hist.length ? Math.round(o.hist.reduce((a, b) => a + b, 0) / o.hist.length * 100) : null;
     const totaal = o.tot ? Math.round(o.goed / o.tot * 100) : null;
     return { k, o, recent, totaal };
@@ -1560,7 +1564,7 @@ function tekenPlekken() {
   PLEKKEN.forEach(p => {
     const b = document.createElement('button'); b.className = 'plek'; b.dataset.plek = p.k;
     b.title = `${p.naam}: ${p.kort}`;
-    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippen', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo', spelling: 'Post', woorden: 'Molen', lezen: 'Schuur', snel: 'Tractor' })[p.k] || p.naam}</span>`;
+    b.innerHTML = `<img src="assets/${p.img}.webp" alt=""><span class="plek-naam">${({ tafels: 'Kippen', getallen: 'Akker', geld: 'Markt', tijd: 'Stal', meten: 'Silo', meetkunde: 'Bouwen', spelling: 'Post', woorden: 'Molen', lezen: 'Schuur', snel: 'Tractor' })[p.k] || p.naam}</span>`;
     b.addEventListener('click', () => openPlek(p.k)); el.appendChild(b);
   });
 }
@@ -1576,6 +1580,7 @@ function openPlek(k) {
     geld: 'Bij de marktkraam reken je met geld: betalen, wisselgeld en aanbiedingen.',
     tijd: 'In de koeienstal oefen je klokkijken, tijd en de kalender.',
     meten: 'Bij de silo en de melktank meet en weeg je, en lees je grafieken af.',
+    meetkunde: 'In de timmerwerkplaats bouw je met blokken, zoek je spiegelbeelden en lees je de plattegrond van de boerderij.',
     spelling: 'Bij de brievenbus schrijf je briefjes voor de buren. Zo oefen je spelling, hoofdletters en leestekens.' + ' Bij het dictee hoor je het woord en schrijf je het op.',
     woorden: 'In de molen oefen je wat woorden betekenen, en woorden die hetzelfde of juist het tegenovergestelde betekenen.',
     lezen: 'In de hooischuur lees je korte verhalen en teksten. Daarna beantwoord je vragen. Je mag de tekst zo vaak teruglezen als je wilt.',
@@ -1664,7 +1669,7 @@ function start() {
     st.orders = s.o || []; st.groeiTotaal = s.gt || 0; st.tafels = Object.assign(st.tafels, s.n || {});
     st.raceRecord = s.rr || 0; st.introGezien = !!s.i; st.ordersKlaar = s.k || 0;
     if (s.od) REKEN_KEYS.forEach(k => {
-      const x = s.od[k]; if (!x) return;
+      const x = s.od[k]; if (!x) { st.ond[k].niv = st.ond[k].start = SPELERS[SID].start; return; } // later toegevoegd onderdeel: begin op het eigen startniveau
       if (!Array.isArray(x)) { st.ond[k] = Object.assign(nieuwOnd(), x); return; }
       const o = nieuwOnd();
       [o.niv, , o.reeks, o.start, o.laatst, o.goed, o.tot] = x;
