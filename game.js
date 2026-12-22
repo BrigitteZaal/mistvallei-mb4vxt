@@ -1028,7 +1028,7 @@ function tekenVraagTaal() {
     ${v.flits ? `<div class="flits-vak" id="flits"><span class="flits-klaar">Let op…</span></div>` : ''}
     ${v.som ? `<div class="taal-zin">${v.som}</div>` : ''}
     ${v.invoer === 'letters' ? `<div class="letters" aria-live="polite"></div>` : ''}
-    ${v.keuzes ? `<div class="keuze-knoppen ${v.lang || v.keuzes.some(k => k.length > 22) ? 'keuze-lang' : ''} ${v.soort === 'leestekens' || v.soort === 'teken' ? 'keuze-lt' : ''}" ${v.flits ? 'hidden' : ''}>${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${v.soort === 'teken' ? k.replace(/^(\S)  /, '<span class="lt-groot">$1</span> ') : k}</button>`).join('')}</div>` : ''}
+    ${v.keuzes ? `<div class="keuze-knoppen ${v.lang || v.keuzes.some(k => k.length > 22) ? 'keuze-lang' : ''} ${v.soort === 'leestekens' || v.soort === 'teken' ? 'keuze-lt' : ''} ${v.flits && v.flits.length > 10 ? 'keuze-flits' : ''}" ${v.flits ? 'hidden' : ''}>${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${v.soort === 'teken' ? k.replace(/^(\S)  /, '<span class="lt-groot">$1</span> ') : k}</button>`).join('')}</div>` : ''}
     <div class="terugkoppeling" id="terug" aria-live="polite"></div>`;
   if (v.leestekst) {
     body.innerHTML = `<div class="lees-wrap">

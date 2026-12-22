@@ -469,3 +469,10 @@ body.ruim .ballon p { font-size: 1.08rem; line-height: 1.6; letter-spacing: .03e
 .keuze-plaat .keuze-knop.fout svg { opacity: .4; }
 .lisa-uitleg .tekening, .terugkoppeling .tekening { display: block; margin: 6px 0; }
 @media (max-width: 640px) { .keuze-knoppen.keuze-plaat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* lange flitswoorden: ruimere knoppen */
+.keuze-knoppen.keuze-flits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .keuze-knoppen.keuze-flits { grid-template-columns: 1fr; } }
+#oefen-sluit { flex-shrink: 0; }
+#oefen-status { min-width: 0; flex-shrink: 1; }
+#oefen-status, #oefen-status > * { flex-wrap: wrap; }

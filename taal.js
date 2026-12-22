@@ -125,8 +125,8 @@ const WOORDEN = {
     ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking'],
     ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking'],
     ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking'],
-    ['betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'uitdrukking'],
-    ['betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'uitdrukking'],
+    ['betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr'],
+    ['betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr'],
   ],
   maak(niv, soort) {
     if (soort === 'betekenis' || soort === 'welkwoord') {
@@ -150,10 +150,14 @@ const WOORDEN = {
       return { soort, tekst: soort === 'synoniem' ? `Welk woord betekent ongeveer hetzelfde als <b>${p[0]}</b>?` : `Wat is het tegenovergestelde van <b>${p[0]}</b>?`, keuzes: schud(keuzes), ant: goed,
         uitleg: soort === 'synoniem' ? `${hoofd(p[0])} en ${goed} betekenen bijna hetzelfde. Het tegenovergestelde is ${p[2]}.` : `Het tegenovergestelde van ${p[0]} is ${goed}. ${hoofd(p[1])} betekent juist bijna hetzelfde.` };
     }
-    const pool = D.UITDRUKKINGEN.filter(u => u[2] <= niv + 1);
-    const u = vers('ud', pool, x => x[0]);
-    const fout = schud(D.UITDRUKKINGEN.filter(x => x[0] !== u[0])).slice(0, 3).map(x => x[1]);
-    return { soort: 'uitdrukking', tekst: `Wat betekent: <b>${u[0]}</b>?`, keuzes: schud([u[1], ...fout]), ant: u[1], lang: true, uitleg: `"${hoofd(u[0])}" betekent: ${u[1]}. Een uitdrukking moet je niet letterlijk nemen.` };
+    // vooral uitdrukkingen rond het eigen niveau, soms een makkelijkere om hem vast te houden
+    const alle = D.UITDRUKKINGEN, rond = alle.filter(u => u[2] <= niv + 1 && u[2] >= Math.min(niv - 1, 4)), lager = alle.filter(u => u[2] < niv - 1);
+    const u = vers('ud', lager.length && Math.random() < .2 ? lager : rond, x => x[0], 30);
+    const anders = schud(alle.filter(x => x[0] !== u[0] && x[2] <= Math.max(niv + 1, 3) && !(u[3] && x[3] === u[3])));
+    const fout = []; for (const x of anders) if (fout.length < 3 && !(x[3] && fout.some(f => f[3] === x[3]))) fout.push(x);
+    const uitleg = `"${hoofd(u[0])}" betekent: ${u[1]}. ${u[4] ? `Voorbeeld: ${u[4]}` : 'Een uitdrukking moet je niet letterlijk nemen.'}`;
+    if (soort === 'welkeuitdr') return { soort, tekst: `Welke uitdrukking betekent: <b>${u[1]}</b>?`, keuzes: schud([u, ...fout]).map(x => x[0]), ant: u[0], lang: true, uitleg };
+    return { soort: 'uitdrukking', tekst: `Wat betekent: <b>${u[0]}</b>?`, keuzes: schud([u, ...fout]).map(x => x[1]), ant: u[1], lang: true, uitleg };
   },
 };
 
