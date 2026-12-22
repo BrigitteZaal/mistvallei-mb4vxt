@@ -102,7 +102,7 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
-  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [],
+  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [],
   ond: {}, klussen: null,
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -146,7 +146,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
     schrijfOpslag(SID, s);
   } catch (e) {}
@@ -675,7 +675,7 @@ function volgendeVraag() {
 function maakAlgemeen(ond, niv, soort, makkelijker = false) {
   if (ond === 'tafels') return maakVraag(niv, soort, makkelijker);
   const R = REKEN[ond];
-  const ctx = { sessie };
+  const ctx = { sessie, gelezen: st.tl };
   if (makkelijker && niv > 0) { const lager = R.soorten[niv - 1]; return R.maak(niv - 1, lager.includes(soort) ? soort : kies(lager), ctx); }
   return R.maak(niv, soort, ctx);
 }
@@ -1028,7 +1028,7 @@ function tekenVraagTaal() {
     <div class="terugkoppeling" id="terug" aria-live="polite"></div>`;
   if (v.leestekst) {
     body.innerHTML = `<div class="lees-wrap">
-      <article class="leestekst" tabindex="0">${st.lh.voorlees && stemKan() ? '<button class="knop knop-klein knop-licht voorlees" id="lees-tekst">&#128264; Lees de tekst voor</button>' : ''}<h3>${v.leestekst.titel}</h3>${v.leestekst.tekst.split(/\n+/).map(a => `<p>${a}</p>`).join('')}</article>
+      <article class="leestekst" tabindex="0">${st.lh.voorlees && stemKan() ? '<button class="knop knop-klein knop-licht voorlees" id="lees-tekst">&#128264; Lees de tekst voor</button>' : ''}<h3>${v.leestekst.titel}</h3>${leestekstHtml(v.leestekst)}</article>
       <div class="lees-vraag">${kern}</div></div>`;
   } else {
     body.innerHTML = `<div class="vraag-wrap taal-wrap">${kern}${v.invoer === 'letters' ? letterBordHTML() : ''}</div>`;
@@ -1215,6 +1215,17 @@ $('#btn-wissel').addEventListener('click', () => {
   resetSt(); kiesSpeler();
 });
 
+const metOpen = s => s.replace(/\[(\d)\]/g, '<span class="open-plek">$1</span>');
+function leestekstHtml(t) {
+  const alineas = t.tekst.split(/\n+/), kort = alineas.length > 7; // gedicht of woordenboek: regels dicht op elkaar
+  return `<div class="${kort ? 'regels' : ''}">${alineas.map(a => `<p>${/^Tekst \d:/.test(a) ? `<b>${a}</b>` : metOpen(a)}</p>`).join('')}</div>`
+    + (t.stappen ? `<ol class="stappen">${t.stappen.map(s => `<li>${s}</li>`).join('')}</ol>` : '')
+    + (t.tabel ? `<div class="tabel-scroll"><table class="lees-tabel"><thead><tr>${t.tabel.kop.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${t.tabel.rijen.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '');
+}
+function leestekstStem(t) {
+  return [t.titel, t.tekst.replace(/\[(\d)\]/g, ' puntje puntje ').replace(/\n+/g, ' '), ...(t.stappen || []).map((s, i) => `Stap ${i + 1}. ${s}`),
+    ...(t.tabel ? t.tabel.rijen.map(r => r.map((c, i) => `${t.tabel.kop[i]}: ${c}`).join(', ')) : [])].join('. ');
+}
 function zetLeeshulp(aan) { st.lh = { ruim: !!aan, voorlees: !!aan, flits: !!aan }; }
 function pasLeeshulpToe() { document.body.classList.toggle('ruim', !!st.lh.ruim); }
 function platteTekst(h) { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<span class="gat">.*?<\/span>/g, ', puntje puntje, '); return d.textContent.replace(/\s+/g, ' ').trim(); }
@@ -1231,7 +1242,7 @@ function voorleesKnop(v) {
 }
 function koppelVoorlees(v) {
   const b = $('#voorlees'); if (b) b.addEventListener('click', () => spreek(voorleesTekst(v)));
-  const t = $('#lees-tekst'); if (t) t.addEventListener('click', () => spreek(v.leestekst.titel + '. ' + v.leestekst.tekst));
+  const t = $('#lees-tekst'); if (t) t.addEventListener('click', () => spreek(leestekstStem(v.leestekst)));
 }
 function openLeeshulp() {
   if (sessie) return;
@@ -1665,6 +1676,7 @@ function start() {
     st.klussen = s.kb || null; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
     if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
     else zetLeeshulp(SPELERS[SID].leeshulp);
+    st.tl = String(s.tl || '').split('.').filter(Boolean).map(Number);
     st.boek = s.bk || ''; st.mvNr = s.mv || 1;
     st.dg = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [d, sec] = x.split('-'); st.dg[d] = +sec; });
     st.show = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));

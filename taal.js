@@ -157,16 +157,23 @@ const LEZEN = {
   maak(niv, soort, ctx) {
     const sessie = (ctx && ctx.sessie) || {};
     if (!sessie.lees || !sessie.lees.rest.length) {
-      let pool = D.TEKSTEN.filter(t => t.niv === niv);
-      if (niv > 0) pool = pool.concat(D.TEKSTEN.filter(t => t.niv === niv - 1));
-      const t = vers('tk', pool, x => x.titel, 4);
+      // meestal een tekst van het eigen niveau, soms een van het niveau eronder; ongelezen teksten gaan voor
+      const gelezen = (ctx && ctx.gelezen) || [], nr = t => D.TEKSTEN.indexOf(t);
+      const eigen = D.TEKSTEN.filter(t => t.niv === niv), lager = D.TEKSTEN.filter(t => t.niv === niv - 1);
+      const nieuw = l => l.filter(t => !gelezen.includes(nr(t)));
+      let pool = lager.length && Math.random() < .25 && nieuw(lager).length ? lager : eigen;
+      if (!nieuw(pool).length && nieuw(lager).length) pool = lager;
+      let t;
+      if (nieuw(pool).length) t = K(nieuw(pool));
+      else { const oud = pool.slice().sort((a, b) => gelezen.indexOf(nr(a)) - gelezen.indexOf(nr(b))); t = K(oud.slice(0, 3)); } // alles gelezen: langst geleden eerst
+      const g = gelezen.indexOf(nr(t)); if (g >= 0) gelezen.splice(g, 1); gelezen.push(nr(t));
       const aantal = Math.min(t.vragen.length, (ctx && ctx.perTekst) || 3);
       const idx = schud(t.vragen.map((_, i) => i)).slice(0, aantal).sort((a, b) => a - b);
       sessie.lees = { t, rest: idx };
     }
     const t = sessie.lees.t, i = sessie.lees.rest.shift();
     const [vraag, goed, ...rest] = t.vragen[i]; const uitleg = rest.pop();
-    return { soort: 'tekst', leestekst: { titel: t.titel, tekst: t.tekst }, tekst: vraag, keuzes: schud([goed, ...rest]), ant: goed, lang: true, uitleg };
+    return { soort: 'tekst', leestekst: { titel: t.titel, tekst: t.tekst, stappen: t.stappen, tabel: t.tabel }, tekst: vraag, keuzes: schud([goed, ...rest]), ant: goed, lang: true, uitleg };
   },
 };
 

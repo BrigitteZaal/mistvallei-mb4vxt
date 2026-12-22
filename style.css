@@ -444,3 +444,13 @@ body.ruim .ballon p { font-size: 1.08rem; line-height: 1.6; letter-spacing: .03e
 .kopieen li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #ead9b0; }
 .kopieen .knop { flex: none; }
 #kies-tip { margin: 14px 0 0; }
+
+.leestekst .regels p { margin: 0 0 .15em; }
+.stappen { margin: 0; padding-left: 1.4em; } .stappen li { margin-bottom: .45em; }
+.open-plek { display: inline-block; min-width: 2.6em; text-align: center; font-weight: 800; background: #ffe7a3; border-bottom: 3px solid #f08a24; border-radius: 6px 6px 0 0; line-height: 1.3; }
+.lees-tabel { border-collapse: collapse; width: 100%; font-size: .92em; line-height: 1.35; }
+.lees-tabel th, .lees-tabel td { border: 2px solid #c9b894; padding: 5px 8px; text-align: left; }
+.lees-tabel th { background: var(--creme-2); font-family: var(--kop); }
+.lees-tabel { font-size: .82em; hyphens: auto; }
+.lees-tabel th, .lees-tabel td { padding: 4px 5px; overflow-wrap: break-word; }
+.leestekst .tabel-scroll { overflow-x: auto; }
