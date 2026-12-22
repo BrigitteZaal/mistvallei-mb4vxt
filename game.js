@@ -15,7 +15,18 @@ const KETENS = {
   zaad: { max: 5, namen: ['zaadje', 'spruitje', 'tarweplant', 'tarweschoof', 'gouden schoof'] },
   kip:  { max: 5, namen: ['ei', 'kuiken', 'kip', 'haan', 'gouden kip'] },
   munt: { max: 5, namen: ['koperen munt', 'zilveren munten', 'gouden munten', 'muntenbuidel', 'schatkist'] },
+  wortel: { max: 5, namen: ['wortelzaad', 'wortelspruit', 'wortelplant', 'bos wortels', 'gouden wortel'] },
+  koe:  { max: 5, namen: ['kalfje', 'jonge koe', 'melkkoe', 'stier', 'gouden koe'] },
 };
+const LETTER = { zaad: 'z', kip: 'k', munt: 'm', wortel: 'w', koe: 'c' }; // voor de opslag en het ontdekkingsboek
+const ZAK = { zaadzak: 'zaad', wortelzak: 'wortel', hooibaal: 'koe' }; // tik erop: kost energie, geeft iets nieuws
+/* Land dat je met munten koopt. Nummer 0 is de eigen boerderij. 'goed' = goede antwoorden sinds het vorige stuk land. */
+const LANDEN = [
+  { k: 'thuis', naam: 'De boerderij', img: 'zaad3' },
+  { k: 'wortel', naam: 'Het wortelveld', img: 'wortel4', prijs: 40, goed: 40, soort: 'wortel', zak: 'wortelzak', wat: 'Hier groeien wortels.' },
+  { k: 'koe', naam: 'De koeienwei', img: 'koe3', prijs: 90, goed: 60, soort: 'koe', zak: 'hooibaal', wat: 'Hier komen koeien wonen.' },
+];
+const LAND_MIST = 4; // stukken die nog helemaal in de mist liggen
 const MUNTWAARDE = [1, 3, 10, 30, 100];
 const VAST = {
   rots:   { tik: 2, geeft: 'steen', naam: 'rots' },
@@ -100,12 +111,11 @@ function laad() { const s = leesOpslag(SID); laatsteTs[SID] = s ? s.ts || 0 : 0;
 /* ---------- toestand ---------- */
 const st = {
   energie: 6, munten: 0, hout: 0, steen: 0,
-  veld: new Array(N).fill(null), mist: new Array(N).fill(false),
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
   lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0, hks: 0,
-  ond: {}, klussen: null,
+  ond: {}, klussen: null, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
 const TAAL_KEYS = Object.keys(window.MV_TAAL || {});
@@ -119,6 +129,10 @@ function nieuwOnd() { return { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0,
 REKEN_KEYS.forEach(k => { st.ond[k] = nieuwOnd(); });
 const ST_LEEG = JSON.stringify(st);
 function resetSt() { const l = JSON.parse(ST_LEEG); Object.keys(st).forEach(k => { st[k] = l[k]; }); }
+// st.veld en st.mist zijn altijd het stuk land waar je nu bent
+Object.defineProperty(st, 'veld', { get: () => st.velden[st.land], set: v => { st.velden[st.land] = v; } });
+Object.defineProperty(st, 'mist', { get: () => st.misten[st.land], set: v => { st.misten[st.land] = v; } });
+const goedTotaal = () => [st.tafels, ...Object.values(st.ond)].reduce((a, o) => a + (o.goed || 0), 0);
 function ondState(k) { return k === 'tafels' ? st.tafels : st.ond[k]; }
 const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
@@ -126,18 +140,31 @@ const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60
 /* compacte codering voor het veld */
 function codeer(d) {
   if (!d) return '';
-  const map = { zaad: 'z', kip: 'k', munt: 'm', rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K' };
+  const map = { ...LETTER, rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K', wortelzak: 'W', hooibaal: 'H' };
   return map[d.t] + (d.lv || '') + (d.tik ? '.' + d.tik : '');
 }
 function decodeer(c) {
   if (!c) return null;
-  const map = { z: 'zaad', k: 'kip', m: 'munt', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist' };
+  const map = { z: 'zaad', k: 'kip', m: 'munt', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal' };
   const [kop, tik] = c.split('.');
   const t = map[kop[0]]; if (!t) return null;
   const d = { t };
   if (kop.length > 1) d.lv = +kop.slice(1);
   if (tik) d.tik = +tik;
   return d;
+}
+/* gekocht land, zuinig opgeslagen: huidig land * teller * veld * veld ... (alleen de gevulde vakken) */
+function landTekst() {
+  return [st.land, st.landGoed, ...st.velden.slice(1).map(v => v.map((d, i) => d ? i.toString(36).padStart(2, '0') + codeer(d) : '').filter(Boolean).join('_'))].join('*');
+}
+function leesLand(t) {
+  const [nu, goed, ...velden] = String(t || '').split('*');
+  velden.slice(0, LANDEN.length - 1).forEach((x, j) => {
+    const v = new Array(N).fill(null);
+    x.split('_').forEach(c => { const i = parseInt(c.slice(0, 2), 36); if (i >= 0 && i < N) v[i] = decodeer(c.slice(2)); });
+    st.velden[j + 1] = v; st.misten[j + 1] = new Array(N).fill(false);
+  });
+  st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 function bewaarNu() {
   if (!geladen) return; // nooit een half geladen of net geleegde boerderij bewaren
@@ -146,7 +173,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
+      la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -224,12 +251,13 @@ function tekenVak(i, nieuw = false) {
 function naamVan(d) {
   if (KETENS[d.t]) return KETENS[d.t].namen[d.lv - 1];
   if (VAST[d.t]) return VAST[d.t].naam;
-  return { zaadzak: 'zaadzak', kist: 'voorraadkist' }[d.t] || d.t;
+  return { zaadzak: 'zaadzak', kist: 'voorraadkist', wortelzak: 'zak met wortelzaadjes', hooibaal: 'hooibaal' }[d.t] || d.t;
 }
-function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenKlussen(); }
+function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenKlussen(); tekenLanden(); }
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen());
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -255,6 +283,7 @@ function speelIntro(n = 0) {
   lisa(I[n], [[n < I.length - 1 ? 'Verder' : 'Aan de slag', () => speelIntro(n + 1), 'knop-groen']]);
 }
 function standaardTip() {
+  if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
   if (st.klussen && st.klussen.dag === vandaag() && st.klussen.klaar.length < st.klussen.lijst.length && Math.random() < .5) return 'Op het klussenbord staan de klussen van vandaag. Tik op Begin of Verder.';
   const tips = [
@@ -314,7 +343,8 @@ function probeerSamen(doel, extra = 0, soortExtra = null) {
   for (let j = 0; j < nieuw; j++) plaats(plekken[j], { ...nieuwSoort });
   geluid.samen();
   if (nieuwSoort.lv === KETENS[d.t].max) lisa(`Wauw, een ${KETENS[d.t].namen[nieuwSoort.lv - 1]}! Mooier wordt het niet.`);
-  setTimeout(() => { if (probeerSamen(doel)) { tekenOrders(); bewaarNu(); } }, 300);
+  const hier = st.land, wie = SID;
+  setTimeout(() => { if (st.land === hier && SID === wie && probeerSamen(doel)) { tekenOrders(); bewaarNu(); } }, 300);
   tekenOrders(); bewaarNu();
   return true;
 }
@@ -328,13 +358,14 @@ function geenEnergie() {
 function tik(i) {
   if (st.mist[i]) { lisa('Daar ligt nog mist. Hoe meer sommen je goed maakt, hoe meer de mist optrekt.'); return; }
   const d = st.veld[i]; if (!d) return;
-  if (d.t === 'zaadzak' || (d.t === 'kip' && d.lv >= 3)) {
+  const geeftNieuw = ZAK[d.t] || ((d.t === 'kip' || d.t === 'koe') && d.lv >= 3 ? d.t : null);
+  if (geeftNieuw) {
     if (st.energie <= 0) return geenEnergie();
     const plek = vrijVakBij(i);
     if (plek < 0) { lisa('Het veld is vol. Voeg eerst dingen samen of lever een bestelling.'); return; }
     st.energie--; tekenVoorraad();
-    const kans = d.t === 'kip' ? (d.lv >= 5 ? 2 : 1) : (Math.random() < .15 ? 2 : 1);
-    plaats(plek, d.t === 'zaadzak' ? { t: 'zaad', lv: kans } : { t: 'kip', lv: kans });
+    const kans = d.lv ? (d.lv >= 5 ? 2 : 1) : (Math.random() < .15 ? 2 : 1);
+    plaats(plek, { t: geeftNieuw, lv: kans });
     geluid.plop(); wiebel(i); bewaarNu(); tekenOrders();
     if (st.energie === 0) setTimeout(() => lisa('Dat was je laatste energie. Tijd voor het kippenhok!', [['Naar het kippenhok', () => startBestelling(), 'knop-oranje']]), 400);
     return;
@@ -346,7 +377,7 @@ function tik(i) {
       const geeft = VAST[d.t].geeft;
       st.veld[i] = null;
       if (geeft) { st[geeft] += 2; bonk('#v-' + geeft); vlieg(vakken[i], `assets/${geeft}.webp`, '#v-' + geeft); }
-      else if (Math.random() < .6) { st.veld[i] = { t: 'zaad', lv: 1 }; }
+      else if (Math.random() < .6) { st.veld[i] = { t: LANDEN[st.land].soort || 'zaad', lv: 1 }; }
       tekenVak(i, true);
     } else tekenVak(i);
     tekenVoorraad(); bewaarNu();
@@ -367,13 +398,16 @@ function tik(i) {
     const w = MUNTWAARDE[d.lv - 1];
     st.veld[i] = null; tekenVak(i); st.munten += w;
     vlieg(vakken[i], img(d), '#v-munten'); geluid.munt(); bonk('#v-munten'); tekenVoorraad(); bewaarNu();
-    if (st.munten >= 20 && !st._muntTip) { st._muntTip = 1; lisa('Spaar je munten goed. Straks kun je er in de vallei dingen mee bouwen.'); }
+    if (kanKopen()) lisa(standaardTip(), [['Bekijk de vallei', openKaart, 'knop-oranje']]);
+    else if (st.munten >= 10 && !muntTip && st.velden.length < LANDEN.length) { muntTip = true; lisa('Met munten koop je nieuw land. Tik bovenaan op je munten om de vallei te bekijken.', [['Bekijk de vallei', openKaart, 'knop-oranje']]); }
     return;
   }
   wiebel(i);
 }
 function kistInhoud() {
   const opties = [{ t: 'zaad', lv: 1 }, { t: 'zaad', lv: 1 }, { t: 'kip', lv: 1 }, { t: 'kip', lv: 1 }, { t: 'munt', lv: 1 }, { t: 'zaad', lv: 2 }];
+  const eigen = LANDEN[st.land].soort; // op gekocht land zit er vooral iets van dat land in
+  if (eigen) opties.splice(0, 5, { t: eigen, lv: 1 }, { t: eigen, lv: 1 }, { t: eigen, lv: 1 }, { t: eigen, lv: 2 }, { t: 'munt', lv: 1 });
   const uit = [];
   for (let n = 0; n < 3; n++) uit.push({ ...opties[Math.floor(Math.random() * opties.length)] });
   return uit;
@@ -394,6 +428,8 @@ function zetOpVeld(d, voorkeur) {
   const start = voorkeur != null ? voorkeur : 24;
   const p = (!st.veld[start] && !st.mist[start]) ? start : vrijVakBij(start);
   if (p >= 0) { plaats(p, d); return p; }
+  // hier is het vol: kijk op je andere land
+  for (let l = 0; l < st.velden.length; l++) { const q = st.velden[l].findIndex((x, i) => !x && !st.misten[l][i]); if (q >= 0) { st.velden[l][q] = d; return q; } }
   return -1;
 }
 
@@ -467,7 +503,8 @@ const BUREN = [
   { naam: 'Buurvrouw Fatma', kleur: '#d1653f' }, { naam: 'Bakker Mees', kleur: '#b8860b' },
   { naam: 'Opa Sjors', kleur: '#5b7fb5' }, { naam: 'Juf Noor', kleur: '#8a5bb5' }, { naam: 'Molenaar Jip', kleur: '#3f9a7a' },
 ];
-function nieuweOrder() {
+const gewildeSoorten = () => ['zaad', 'kip', ...LANDEN.slice(1, st.velden.length).map(l => l.soort)];
+function nieuweOrder(eerst = null) {
   const bezet = st.orders.map(o => o.b);
   const vrij = BUREN.map((_, k) => k).filter(k => !bezet.includes(k));
   const buur = kies(vrij.length ? vrij : BUREN.map((_, k) => k));
@@ -476,16 +513,16 @@ function nieuweOrder() {
   const items = [];
   const aantal = Math.random() < .5 ? 1 : 2;
   for (let n = 0; n < aantal; n++) {
-    const t = Math.random() < .55 ? 'zaad' : 'kip';
+    const t = n === 0 && eerst ? eerst : kies(gewildeSoorten());
     const lv = 2 + Math.floor(Math.random() * (maxLv - 1));
     const zelf = items.find(x => x.t === t && x.lv === lv);
     if (zelf) zelf.n++; else items.push({ t, lv, n: 1 });
   }
-  const waarde = items.reduce((s, x) => s + x.n * Math.pow(3, x.lv - 1), 0);
+  const waarde = items.reduce((s, x) => s + x.n * Math.pow(3, x.lv - 1) * (x.t === 'wortel' || x.t === 'koe' ? 2 : 1), 0); // wat van gekocht land komt is meer waard
   const muntLv = waarde >= 18 ? 3 : waarde >= 6 ? 2 : 1;
   return { b: buur, items, m: muntLv };
 }
-function telOpVeld(t, lv) { let n = 0; for (let i = 0; i < N; i++) if (!st.mist[i] && st.veld[i] && st.veld[i].t === t && st.veld[i].lv === lv) n++; return n; }
+function telOpVeld(t, lv) { return st.velden.reduce((n, v, l) => n + v.filter((d, i) => d && !st.misten[l][i] && d.t === t && d.lv === lv).length, 0); } // al je land telt mee
 function orderKlaar(o) { return o.items.every(x => telOpVeld(x.t, x.lv) >= x.n); }
 function tekenOrders() {
   while (st.orders.length < 3) st.orders.push(nieuweOrder());
@@ -509,9 +546,11 @@ function lever(idx) {
   let laatste = 24;
   o.items.forEach(x => {
     let nodig = x.n;
-    for (let i = 0; i < N && nodig > 0; i++) if (!st.mist[i] && st.veld[i] && st.veld[i].t === x.t && st.veld[i].lv === x.lv) { st.veld[i] = null; tekenVak(i); nodig--; laatste = i; }
+    [st.land, ...st.velden.keys()].forEach(l => { const v = st.velden[l];
+      for (let i = 0; i < N && nodig > 0; i++) if (!st.misten[l][i] && v[i] && v[i].t === x.t && v[i].lv === x.lv) { v[i] = null; nodig--; if (l === st.land) { tekenVak(i); laatste = i; } } });
   });
-  zetOpVeld({ t: 'munt', lv: o.m }, laatste);
+  const muntPlek = zetOpVeld({ t: 'munt', lv: o.m }, laatste);
+  if (muntPlek < 0) { st.munten += MUNTWAARDE[o.m - 1]; tekenVoorraad(); } // alles vol: meteen in de beurs
   st.ordersKlaar++;
   st.orders.splice(idx, 1, nieuweOrder());
   geluid.munt();
@@ -523,7 +562,7 @@ function lever(idx) {
 function tekenMist() {
   const vlak = Math.floor(st.groeiTotaal / GROEI_PER_VLAK);
   const rest = st.groeiTotaal % GROEI_PER_VLAK;
-  $('.mist-kaart').classList.toggle('weg', vlak >= MIST_VLAKKEN.length);
+  $('.mist-kaart').classList.toggle('weg', vlak >= MIST_VLAKKEN.length || st.land > 0);
   if (vlak >= MIST_VLAKKEN.length) { $('#mist-tekst').textContent = 'Dit stuk is helemaal vrij!'; $('#mist-balk').style.width = '100%'; return; }
   $('#mist-tekst').textContent = `nog ${GROEI_PER_VLAK - rest} goede antwoorden`;
   $('#mist-titel').textContent = st.mvNr > 1 ? `Mistveld ${st.mvNr}` : 'De mist trekt op';
@@ -534,11 +573,12 @@ function groei(n) {
   st.groeiTotaal += n;
   const na = Math.floor(st.groeiTotaal / GROEI_PER_VLAK);
   const nieuwVrij = [];
-  for (let v = voor; v < Math.min(na, MIST_VLAKKEN.length); v++) MIST_VLAKKEN[v].forEach(i => { if (st.mist[i]) { st.mist[i] = false; nieuwVrij.push(i); } });
+  for (let v = voor; v < Math.min(na, MIST_VLAKKEN.length); v++) MIST_VLAKKEN[v].forEach(i => { if (st.misten[0][i]) { st.misten[0][i] = false; nieuwVrij.push(i); } });
   return nieuwVrij;
 }
 function toonMistWeg(lijst) {
   if (!lijst.length) return;
+  if (st.land) gaNaarLand(0);
   if (Math.floor(st.groeiTotaal / GROEI_PER_VLAK) >= MIST_VLAKKEN.length) setTimeout(nieuwMistveld, 2600);
   lijst.forEach(i => { tekenVak(i); const v = vakken[i]; v.classList.add('mist', 'mist-weg'); setTimeout(() => { v.classList.remove('mist', 'mist-weg'); tekenVak(i); }, 1400); });
   lisa('Kijk, de mist trekt op! Er is een nieuw stukje vallei vrijgekomen.');
@@ -1323,7 +1363,7 @@ $('#btn-leeshulp').addEventListener('click', openLeeshulp);
 
 let geladen = false;
 function ontdek(d) {
-  const c = d.t[0] + d.lv;
+  const c = LETTER[d.t] + d.lv;
   if (st.boek.includes(c)) return;
   st.boek += c;
   if (d.lv >= 2 && st.introGezien && geladen) setTimeout(() => lisa(`Nieuw in je ontdekkingsboek: ${KETENS[d.t].namen[d.lv - 1]}.`), 900);
@@ -1332,26 +1372,90 @@ function ontdek(d) {
 function openBoek() {
   if (sessie) return;
   openOefen('Ontdekkingsboek');
-  const totaal = Object.values(KETENS).reduce((a, k) => a + k.max, 0);
+  const dicht = LANDEN.slice(st.velden.length).map(l => l.soort), ketens = Object.entries(KETENS).filter(([t]) => !dicht.includes(t));
+  const totaal = ketens.reduce((a, [, k]) => a + k.max, 0);
   $('#oefen-status').innerHTML = `<span class="klein boek-teller">${st.boek.length / 2} van ${totaal}</span>`;
-  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs' };
-  body.innerHTML = `<div class="boek">${Object.entries(KETENS).map(([t, k]) => `<section class="boek-rij"><h3>${titels[t] || t}</h3><div class="boek-items">${k.namen.map((n, i) => {
-    const ok = st.boek.includes(t[0] + (i + 1));
+  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', wortel: 'Op het wortelveld', koe: 'In de koeienwei' };
+  body.innerHTML = `<div class="boek">${ketens.map(([t, k]) => `<section class="boek-rij"><h3>${titels[t] || t}</h3><div class="boek-items">${k.namen.map((n, i) => {
+    const ok = st.boek.includes(LETTER[t] + (i + 1));
     return `<figure class="boek-item ${ok ? '' : 'onbekend'}"><img src="assets/${t}${i + 1}.webp" alt=""><figcaption>${ok ? n : '?'}</figcaption></figure>`;
   }).join('<span class="boek-pijl">›</span>')}</div></section>`).join('')}
     <p class="klein">Sleep drie dezelfde dingen bij elkaar om iets nieuws te ontdekken.</p></div>`;
 }
 $('#btn-boek').addEventListener('click', openBoek);
 
+/* ======================================================================
+   LAND KOPEN: met munten en goede antwoorden
+   ====================================================================== */
+let muntTip = false;
+const lidwoord = n => n[0].toLowerCase() + n.slice(1);
+const goedVoorLand = () => Math.max(0, goedTotaal() - st.landGoed);
+function kanKopen() { const l = LANDEN[st.velden.length]; return !!l && st.munten >= l.prijs && goedVoorLand() >= l.goed; }
+function tekenLanden() {
+  veldEl.dataset.land = LANDEN[st.land].k;
+  const b = $('#land-balk');
+  b.innerHTML = LANDEN.slice(0, st.velden.length).map((l, i) => `<button class="land-tab ${i === st.land ? 'nu' : ''}" data-land="${i}" ${i === st.land ? 'aria-current="true"' : ''}><img src="assets/${l.img}.webp" alt=""><span>${l.naam.replace(/^(De|Het) /, '').replace(/^./, c => c.toUpperCase())}</span></button>`).join('')
+    + '<button class="land-tab land-kaart-knop" id="btn-kaart" aria-label="Kaart van de vallei"><span>Kaart</span></button>';
+  b.querySelectorAll('[data-land]').forEach(x => x.addEventListener('click', () => { if (+x.dataset.land !== st.land) { gaNaarLand(+x.dataset.land); geluid.plop(); lisa(LAND_TIP[LANDEN[st.land].k]); } }));
+  $('#btn-kaart').addEventListener('click', openKaart);
+}
+const LAND_TIP = {
+  thuis: 'Weer thuis op de boerderij.',
+  wortel: 'Tik op de zak voor wortelzaadjes. Drie dezelfde bij elkaar worden samen iets beters.',
+  koe: 'Tik op de hooibaal, dan komt er een kalfje. Een melkkoe of een stier kan ook een kalfje lokken.',
+};
+function gaNaarLand(i) { if (!st.velden[i]) return; st.land = i; tekenAlles(); bewaarNu(); }
+function beginLand(l) {
+  const v = new Array(N).fill(null), zet = (r, k, d) => { v[r * KOL + k] = d; };
+  zet(3, 3, { t: l.zak });
+  zet(2, 2, { t: l.soort, lv: 1 }); zet(2, 4, { t: l.soort, lv: 1 }); zet(4, 3, { t: l.soort, lv: 1 });
+  zet(5, 1, { t: 'kist' }); zet(1, 5, { t: 'munt', lv: 2 }); zet(6, 4, { t: 'munt', lv: 1 });
+  [[0, 0], [0, 3], [5, 6], [7, 2]].forEach(([r, k]) => zet(r, k, { t: 'rots' }));
+  [[0, 6], [3, 0], [6, 5], [7, 6]].forEach(([r, k]) => zet(r, k, { t: 'stronk' }));
+  [[1, 1], [4, 6], [6, 0], [7, 4]].forEach(([r, k]) => zet(r, k, { t: 'struik' }));
+  return v;
+}
+function koopLand() {
+  if (!kanKopen()) return;
+  bewaarNu(); maakKopie(SID, 'voor het kopen van land');
+  const n = st.velden.length, l = LANDEN[n];
+  st.munten -= l.prijs; st.landGoed = goedTotaal();
+  st.velden.push(beginLand(l)); st.misten.push(new Array(N).fill(false));
+  if (st.orders.length) st.orders.splice(st.orders.length - 1, 1, nieuweOrder(l.soort)); // een van de buren wil het meteen proberen
+  sluitOefen(); gaNaarLand(n); geluid.kist();
+  vakken.forEach(v => { v.classList.add('mist', 'mist-weg'); }); setTimeout(() => { vakken.forEach(v => v.classList.remove('mist-weg')); for (let i = 0; i < N; i++) tekenVak(i); }, 1400);
+  lisa(`De mist is weg! ${l.naam} is nu van jou. ${LAND_TIP[l.k]}`);
+}
+function openKaart() {
+  if (sessie) return;
+  openOefen('De vallei');
+  $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`;
+  const n = st.velden.length;
+  const balk = (img, heb, nodig, tekst) => `<div class="land-eis ${heb >= nodig ? 'ok' : ''}"><img src="assets/${img}.webp" alt=""><div><span>${Math.min(heb, nodig)} van ${nodig} ${tekst}</span><div class="balk"><div class="balk-vul" style="width:${Math.min(100, heb / nodig * 100)}%"></div></div></div></div>`;
+  const kaart = (l, i) => {
+    if (i < n) return `<section class="land van-jou"><img class="land-img" src="assets/${l.img}.webp" alt=""><h3>${l.naam}</h3><p class="klein">Van jou</p><button class="knop knop-groen knop-klein" data-ga="${i}">Ga erheen</button></section>`;
+    if (i > n) return `<section class="land dicht"><img class="land-img" src="assets/${l.img}.webp" alt=""><h3>${l.naam}</h3><p class="klein">Koop eerst ${lidwoord(LANDEN[n].naam)}.</p></section>`;
+    return `<section class="land te-koop"><img class="land-img" src="assets/${l.img}.webp" alt=""><h3>${l.naam}</h3><p class="klein">${l.wat}</p>${balk('munt1', st.munten, l.prijs, 'munten')}${balk('energie', goedVoorLand(), l.goed, 'goede antwoorden')}<button class="knop knop-oranje" id="land-koop" ${kanKopen() ? '' : 'disabled'}>Koop voor ${l.prijs} munten</button></section>`;
+  };
+  body.innerHTML = `<div class="landen">${LANDEN.map(kaart).join('')}${Array(LAND_MIST).fill('<section class="land in-mist"><h3>?</h3><p class="klein">Hier hangt nog dikke mist.</p></section>').join('')}</div>
+    <p class="klein landen-tip">Munten verdien je met bestellingen, klussen en voorraadkisten. Goede antwoorden tellen op elke plek van de boerderij.</p>`;
+  body.querySelectorAll('[data-ga]').forEach(b => b.addEventListener('click', () => { sluitOefen(); gaNaarLand(+b.dataset.ga); }));
+  const k = $('#land-koop'); if (k) k.addEventListener('click', koopLand);
+}
+$('#pil-munten').addEventListener('click', openKaart);
+$('#pil-hout').addEventListener('click', () => { if (!sessie) lisa(`Je hebt ${st.hout} hout. Bewaar het goed, later repareer je er gebouwen mee.`); });
+$('#pil-steen').addEventListener('click', () => { if (!sessie) lisa(`Je hebt ${st.steen} steen. Bewaar het goed, later repareer je er gebouwen mee.`); });
+$('#pil-energie').addEventListener('click', () => { if (!sessie) lisa(`Je hebt ${st.energie} energie. Meer energie verdien je met klussen en op de plekken van de boerderij.`); });
+
 function nieuwMistveld() {
   if (Math.floor(st.groeiTotaal / GROEI_PER_VLAK) < MIST_VLAKKEN.length) return;
   st.mvNr++; st.groeiTotaal = 0;
   const vlakIdx = MIST_VLAKKEN.flat();
-  const leeg = vlakIdx.filter(i => !st.veld[i]);
-  leeg.forEach(i => { st.mist[i] = true; });
+  const leeg = vlakIdx.filter(i => !st.velden[0][i]);
+  leeg.forEach(i => { st.misten[0][i] = true; });
   const schat = [{ t: 'kist' }, { t: kies(['rots', 'stronk']) }, { t: 'struik' }, { t: kies(['kip', 'zaad']), lv: 2 }, { t: 'munt', lv: Math.min(3, 1 + Math.floor(st.mvNr / 2)) }];
   const plekken = leeg.slice().sort(() => Math.random() - .5);
-  schat.forEach((d, j) => { if (plekken[j] != null) st.veld[plekken[j]] = d; });
+  schat.forEach((d, j) => { if (plekken[j] != null) st.velden[0][plekken[j]] = d; });
   if (!leeg.length) { st.energie += 10; tekenVoorraad(); }
   tekenAlles(); bewaarNu();
   lisa(leeg.length ? `Kijk, achter de beek hangt nieuwe mist. Dit is mistveld ${st.mvNr}. Daaronder liggen vast nieuwe schatten.` : 'Je hele vallei is vrij. Als beloning krijg je 10 energie.');
@@ -1736,6 +1840,7 @@ function start() {
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
+    leesLand(s.la);
     st.orders = s.o || []; st.groeiTotaal = s.gt || 0; st.tafels = Object.assign(st.tafels, s.n || {});
     st.raceRecord = s.rr || 0; st.introGezien = !!s.i; st.ordersKlaar = s.k || 0;
     if (s.od) REKEN_KEYS.forEach(k => {
@@ -1780,6 +1885,7 @@ function start() {
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
+  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed,
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });

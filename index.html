@@ -7,7 +7,7 @@
 <title>De Mistvallei</title>
 <link rel="icon" href="assets/kip2.webp">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <p class="bewaar-fout" id="bewaar-fout" role="alert" hidden>Let op: de voortgang wordt op dit apparaat niet bewaard. Vraag een ouder om hulp.</p>
@@ -19,16 +19,17 @@
     </div>
     <div class="top-knoppen"><button class="knop knop-klein knop-licht" id="btn-leeshulp">Leeshulp</button><button class="knop knop-klein knop-licht" id="btn-wissel">Andere speler</button></div>
     <div class="voorraad" aria-label="Voorraad">
-      <div class="pil pil-energie" id="pil-energie" title="Energie"><img src="assets/energie.webp" alt=""><span id="v-energie">0</span></div>
-      <div class="pil" title="Munten"><img src="assets/munt1.webp" alt=""><span id="v-munten">0</span></div>
-      <div class="pil" title="Hout"><img src="assets/hout.webp" alt=""><span id="v-hout">0</span></div>
-      <div class="pil" title="Steen"><img src="assets/steen.webp" alt=""><span id="v-steen">0</span></div>
+      <button class="pil pil-energie" id="pil-energie" title="Energie" aria-label="Energie"><img src="assets/energie.webp" alt=""><span id="v-energie">0</span></button>
+      <button class="pil" id="pil-munten" title="Land kopen"><img src="assets/munt1.webp" alt="Munten"><span id="v-munten">0</span></button>
+      <button class="pil" id="pil-hout" title="Hout"><img src="assets/hout.webp" alt="Hout"><span id="v-hout">0</span></button>
+      <button class="pil" id="pil-steen" title="Steen"><img src="assets/steen.webp" alt="Steen"><span id="v-steen">0</span></button>
     </div>
   </header>
 
   <main class="speelruimte">
     <section class="veld-wrap" aria-label="Boerderijveld">
       <div class="veld-holder">
+        <nav class="land-balk" id="land-balk" aria-label="Jouw land"></nav>
         <div class="veld" id="veld"></div>
         <div class="kaart mist-kaart">
         <div class="mist-rij"><h2 id="mist-titel">De mist trekt op</h2><span class="klein" id="mist-tekst"></span></div>
@@ -106,6 +107,6 @@
 <script src="leestekens.js?v=8"></script>
 <script src="taal.js?v=11"></script>
 <script src="stem/clips.js"></script>
-<script src="game.js?v=14"></script>
+<script src="game.js?v=15"></script>
 </body>
 </html>
