@@ -80,20 +80,6 @@ const WW_ZIN = {
   gebeur: [], verbrand: ['het oude hout'], wacht: ['op de bus'], praat: ['met de buurman'],
 };
 
-/* hoofdletters en leestekens: goede zin | foute versies */
-const ZINNEN_LEES = [
-  ['Lisa woont in de Mistvallei.', 'lisa woont in de Mistvallei.', 'Lisa woont in de mistvallei.', 'Lisa woont in de Mistvallei'],
-  ['Komt Finn morgen ook?', 'Komt Finn morgen ook.', 'komt Finn morgen ook?', 'Komt finn morgen ook?'],
-  ['Op zaterdag gaan we naar Amsterdam.', 'Op zaterdag gaan we naar amsterdam.', 'op zaterdag gaan we naar Amsterdam.', 'Op zaterdag gaan we naar Amsterdam'],
-  ['Boer Jip zegt: "Pas op voor de stier."', 'Boer Jip zegt: "pas op voor de stier."', 'boer Jip zegt: "Pas op voor de stier."', 'Boer jip zegt: "Pas op voor de stier."'],
-  ['Mijn oma woont in Drunen.', 'Mijn oma woont in drunen.', 'mijn oma woont in Drunen.', 'Mijn Oma woont in Drunen.'],
-  ['Wat ruikt het hier lekker!', 'wat ruikt het hier lekker!', 'Wat ruikt het hier lekker?', 'Wat ruikt het hier Lekker!'],
-  ['Hoe laat begint de markt?', 'Hoe laat begint de markt.', 'hoe laat begint de markt?', 'Hoe laat begint de Markt?'],
-  ['In België eten ze veel friet.', 'In belgië eten ze veel friet.', 'in België eten ze veel friet.', 'In België eten ze veel Friet.'],
-  ['Tijs en Finn spelen voetbal.', 'tijs en Finn spelen voetbal.', 'Tijs en finn spelen voetbal.', 'Tijs en Finn spelen voetbal'],
-  ['De Rijn stroomt door Duitsland.', 'De rijn stroomt door Duitsland.', 'De Rijn stroomt door duitsland.', 'de Rijn stroomt door Duitsland.'],
-];
-
 /* WOORDENSCHAT: woord|zin|betekenis, per niveau */
 const WOORDEN = [
   [ // M5
@@ -246,5 +232,5 @@ const ZINNEN_KLOPT = [
   ['Een vrachtwagen is groter dan een fiets.', 1], ['Vuur is koud.', 0], ['Een kikker kan springen.', 1], ['Bloemen hebben water nodig.', 1], ['Een stoel heeft meestal vier poten.', 1], ['Een vis woont in een boom.', 0], ['Een lam is een jong schaap.', 1], ['Een veulen is een jonge koe.', 0],
 ];
 
-window.MV_TAALDATA = { SPELLING, MEERVOUD, WW, WW_ZIN, ZINNEN_LEES, WOORDEN, PAREN, UITDRUKKINGEN, TEKSTEN, LEESKAART, FLITS, ZINNEN_KLOPT };
+window.MV_TAALDATA = { SPELLING, MEERVOUD, WW, WW_ZIN, WOORDEN, PAREN, UITDRUKKINGEN, TEKSTEN, LEESKAART, FLITS, ZINNEN_KLOPT };
 })();

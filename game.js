@@ -843,7 +843,7 @@ function controleer() {
   sessie.uitslag[sessie.nr] = 0;
   t.fouten[v.soort] = (t.fouten[v.soort] || 0) + 1;
   terug.className = 'terugkoppeling uitleg';
-  terug.innerHTML = `Het antwoord is <b>${antTonen(v)}</b>. ${v.uitleg}`;
+  terug.innerHTML = v.soort === 'leestekens' ? `Zo is het goed:<br><b>${v.ant}</b><br>${v.uitleg}` : `Het antwoord is <b>${antTonen(v)}</b>. ${v.uitleg}`;
   if (v.invoer === 'letters') { sessie.invoer = v.ant; tekenLetterVakjes(true); }
   else { const el = $('#invoer'); if (el) { el.textContent = antTekst(v); el.classList.remove('leeg'); } }
   if (v.keuzes) body.querySelectorAll('.keuze-knop').forEach(b => { b.disabled = true; if (v.keuzes[+b.dataset.i] === v.ant) b.classList.add('goed'); });
@@ -1024,7 +1024,7 @@ function tekenVraagTaal() {
     ${v.flits ? `<div class="flits-vak" id="flits"><span class="flits-klaar">Let op…</span></div>` : ''}
     ${v.som ? `<div class="taal-zin">${v.som}</div>` : ''}
     ${v.invoer === 'letters' ? `<div class="letters" aria-live="polite"></div>` : ''}
-    ${v.keuzes ? `<div class="keuze-knoppen ${v.lang || v.keuzes.some(k => k.length > 22) ? 'keuze-lang' : ''}" ${v.flits ? 'hidden' : ''}>${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${k}</button>`).join('')}</div>` : ''}
+    ${v.keuzes ? `<div class="keuze-knoppen ${v.lang || v.keuzes.some(k => k.length > 22) ? 'keuze-lang' : ''} ${v.soort === 'leestekens' || v.soort === 'teken' ? 'keuze-lt' : ''}" ${v.flits ? 'hidden' : ''}>${v.keuzes.map((k, i) => `<button class="keuze-knop" data-i="${i}">${v.soort === 'teken' ? k.replace(/^(\S)  /, '<span class="lt-groot">$1</span> ') : k}</button>`).join('')}</div>` : ''}
     <div class="terugkoppeling" id="terug" aria-live="polite"></div>`;
   if (v.leestekst) {
     body.innerHTML = `<div class="lees-wrap">
@@ -1576,7 +1576,7 @@ function openPlek(k) {
     geld: 'Bij de marktkraam reken je met geld: betalen, wisselgeld en aanbiedingen.',
     tijd: 'In de koeienstal oefen je klokkijken, tijd en de kalender.',
     meten: 'Bij de silo en de melktank meet en weeg je, en lees je grafieken af.',
-    spelling: 'Bij de brievenbus schrijf je briefjes voor de buren. Zo oefen je spelling.' + ' Bij het dictee hoor je het woord en schrijf je het op.',
+    spelling: 'Bij de brievenbus schrijf je briefjes voor de buren. Zo oefen je spelling, hoofdletters en leestekens.' + ' Bij het dictee hoor je het woord en schrijf je het op.',
     woorden: 'In de molen oefen je wat woorden betekenen, en woorden die hetzelfde of juist het tegenovergestelde betekenen.',
     lezen: 'In de hooischuur lees je korte verhalen en teksten. Daarna beantwoord je vragen. Je mag de tekst zo vaak teruglezen als je wilt.',
     snel: 'Bij de tractorschuur oefen je snel lezen. Flitswoorden zie je maar heel even. In de Tractorrace lees je zo veel mogelijk zinnen in één minuut. En bij de Leesminuut lees je hardop een lijst woorden.',

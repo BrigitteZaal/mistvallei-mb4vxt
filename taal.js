@@ -74,15 +74,18 @@ function meervoudUitleg(ev, mv) {
   if (/[vz]en$/.test(mv) && /[fs]$/.test(ev)) return `Het meervoud van ${ev} is ${mv}. Als je het woord langer maakt, hoor je een ${mv.slice(-3, -2)}.`;
   return `Het meervoud van ${ev} is ${mv}. Dit meervoud moet je gewoon onthouden.`;
 }
+const TEKEN = { '.': '.  punt', '?': '?  vraagteken', '!': '!  uitroepteken', ',': ',  komma', ':': ':  dubbele punt', '"': '"  aanhalingsteken', "'": "'  apostrof", '-': '-  koppelteken', ')': ')  haakje', x: 'niets' };
+// vooral zinnen van het eigen niveau, en soms een regel van eerder om hem vast te houden
+const ltPool = (lijst, niv) => { const eigen = lijst.filter(z => z[0] === niv), lager = lijst.filter(z => z[0] < niv && z[0] >= niv - 2); return lager.length && Math.random() < .3 ? lager : eigen; };
 const SPELLING = {
   naam: 'De brievenbus', klus: 'Postklus', img: 'brievenbus', uitlegKort: 'Spelling',
   soorten: [
-    ['dictee', 'dictee', 'kies', 'kies', 'meervoud', 'leestekens'],
-    ['dictee', 'dictee', 'kies', 'kies', 'meervoud', 'leestekens'],
-    ['dictee', 'dictee', 'kies', 'ww', 'meervoud', 'leestekens'],
-    ['dictee', 'kies', 'ww', 'ww', 'wwvt', 'meervoud'],
-    ['dictee', 'kies', 'ww', 'wwvt', 'wwvd', 'leestekens'],
-    ['dictee', 'kies', 'ww', 'wwvt', 'wwvd', 'wwvd'],
+    ['dictee', 'dictee', 'kies', 'kies', 'meervoud', 'leestekens', 'teken'],
+    ['dictee', 'dictee', 'kies', 'kies', 'meervoud', 'leestekens', 'teken'],
+    ['dictee', 'dictee', 'kies', 'ww', 'meervoud', 'leestekens', 'teken'],
+    ['dictee', 'kies', 'ww', 'ww', 'wwvt', 'meervoud', 'leestekens', 'teken'],
+    ['dictee', 'kies', 'ww', 'wwvt', 'wwvd', 'leestekens', 'teken'],
+    ['dictee', 'kies', 'ww', 'wwvt', 'wwvd', 'wwvd', 'leestekens', 'teken'],
   ],
   maak(niv, soort) {
     if (soort === 'dictee') {
@@ -99,9 +102,13 @@ const SPELLING = {
         uitleg: mv.includes("'") ? `Eindigt een woord op een klinker als a, o, u of y, dan krijgt het meervoud een apostrof: ${mv}.` : mv.includes('ë') ? `Bij ee of ie en dan -en krijg je een trema: ${mv}.` : meervoudUitleg(ev, mv) };
     }
     if (soort === 'leestekens') {
-      const z = vers('lt', D.ZINNEN_LEES, x => x[0]);
-      return { soort: 'leestekens', tekst: 'Welke zin is helemaal goed geschreven?', keuzes: schud(z), ant: z[0], lang: true,
-        uitleg: 'Een zin begint met een hoofdletter. Namen van mensen, plaatsen en landen krijgen ook een hoofdletter. Aan het eind staat een punt, een vraagteken of een uitroepteken.' };
+      const z = vers('lt', ltPool(D.LT_ZIN, niv), x => x[2], 30);
+      return { soort: 'leestekens', tekst: 'Welke zin is helemaal goed geschreven?', keuzes: schud(z.slice(2)), ant: z[2], lang: true, uitleg: D.LT_REGEL[z[1]] };
+    }
+    if (soort === 'teken') {
+      const z = vers('tk', ltPool(D.LT_TEKEN, niv), x => x[2], 24);
+      return { soort: 'teken', tekst: 'Wat hoort er op de open plek?', som: z[2].replace('__', '<span class="gat gat-teken">&nbsp;</span>'), keuzes: schud([...z[4]]).map(t => TEKEN[t]), ant: TEKEN[z[3]],
+        uitleg: `${D.LT_REGEL[z[1]]} Dus: <b>${z[2].replace('__', z[3] === 'x' ? '' : z[3])}</b>` };
     }
     if (soort === 'ww') return wwTT(niv);
     if (soort === 'wwvt') return wwVT();
