@@ -1037,7 +1037,7 @@ function spreek(tekst, clip) {
     const u = new SpeechSynthesisUtterance(tekst); u.voice = nlStem; u.lang = nlStem.lang; u.rate = 0.85;
     speechSynthesis.speak(u);
   };
-  if (heeftClip(clip)) { clipAudio.src = 'stem/' + clip + '.mp3'; clipAudio.currentTime = 0; const p = clipAudio.play(); if (p) p.catch(viaStem); }
+  if (heeftClip(clip)) { clipAudio.src = 'stem/' + clip + '.mp3?v=2'; clipAudio.currentTime = 0; const p = clipAudio.play(); if (p) p.catch(viaStem); }
   else viaStem();
 }
 const LETTER_RIJEN = ['qwertyuiop', 'asdfghjkl', "zxcvbnm'"];
