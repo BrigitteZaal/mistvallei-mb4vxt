@@ -7,9 +7,10 @@
 <title>De Mistvallei</title>
 <link rel="icon" href="assets/kip2.webp">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
+<p class="bewaar-fout" id="bewaar-fout" role="alert" hidden>Let op: de voortgang wordt op dit apparaat niet bewaard. Vraag een ouder om hulp.</p>
 <div id="app">
   <header class="top">
     <div class="titel">
@@ -91,6 +92,7 @@
     <img class="kies-lisa" src="assets/lisa_kop.webp" alt="Boerin Lisa">
     <h2>Wie speelt er?</h2>
     <div class="speler-kaarten" id="speler-kaarten"></div>
+    <p class="klein" id="kies-tip" hidden>Voor ouders: maak weer een voortgangscode in het ouderscherm.</p>
   </div>
 </div>
 
@@ -101,6 +103,6 @@
 <script src="taal_data.js"></script>
 <script src="taal.js"></script>
 <script src="stem/clips.js"></script>
-<script src="game.js"></script>
+<script src="game.js?v=6"></script>
 </body>
 </html>

@@ -29,9 +29,8 @@ function img(d) {
 }
 function zelfde(a, b) { return a && b && a.t === b.t && (a.lv || 0) === (b.lv || 0) && KETENS[a.t]; }
 
-/* ---------- opslag (één functionele cookie op dit apparaat) ---------- */
-let COOKIE = 'mistvallei_tijs';
-function zetSpeler(id) { SID = id; SPELER = SPELERS[id].naam; COOKIE = 'mistvallei_' + id; }
+/* ---------- opslag (alleen op dit apparaat) ---------- */
+function zetSpeler(id) { SID = id; SPELER = SPELERS[id].naam; }
 function pad() { const p = location.pathname; return p.slice(0, p.lastIndexOf('/') + 1) || '/'; }
 // cookies kunnen geblokkeerd zijn (bijv. in een voorbeeldvenster); dan bewaren we in het geheugen
 const GEHEUGEN = {};
@@ -41,19 +40,61 @@ function koekLees(naam) {
 }
 function koekZet(naam, waarde, sessieAlleen = false) {
   GEHEUGEN[naam] = waarde;
+  koekSchrijf(naam, waarde, sessieAlleen);
+}
+function koekSchrijf(naam, waarde, sessieAlleen = false) {
   try {
     document.cookie = `${naam}=${encodeURIComponent(waarde)}; ${!waarde ? 'max-age=0; ' : sessieAlleen ? '' : `max-age=${60 * 60 * 24 * 400}; `}path=${pad()}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
   } catch (e) {}
 }
-function laad() {
-  try {
-    const c = koekLees(COOKIE);
-    if (!c) return null;
-    const s = JSON.parse(c);
-    if (!s || s.v !== 1) return null;
-    return s;
-  } catch (e) { return null; }
+/* De voortgang staat op twee plekken: in localStorage (ruim) en, als reserve, in een cookie (max. 4 kB).
+   Elke stand heeft een tijdstempel (ts); bij het laden wint de nieuwste. */
+const KOEK_MAX = 3900;
+const lsLees = naam => { try { return window.localStorage.getItem(naam); } catch (e) { return null; } };
+const lsZet = (naam, w) => { try { if (w == null) window.localStorage.removeItem(naam); else window.localStorage.setItem(naam, w); return window.localStorage.getItem(naam) === w; } catch (e) { return false; } };
+const koekRauw = naam => { try { const c = document.cookie.split('; ').find(x => x.startsWith(naam + '=')); return c ? decodeURIComponent(c.slice(naam.length + 1)) : null; } catch (e) { return null; } };
+const leesStand = tekst => { try { const s = JSON.parse(tekst); return s && s.v === 1 ? s : null; } catch (e) { return null; } };
+const standNaam = id => 'mistvallei_' + id;
+const laatsteTs = {}; // tijdstempel van de stand die dit venster het laatst las of schreef
+let bewaarFout = false;
+function leesOpslag(id) { // de nieuwste geldige stand
+  const naam = standNaam(id);
+  let best = null;
+  [lsLees(naam), koekRauw(naam), GEHEUGEN[naam]].forEach(x => { const s = x && leesStand(x); if (s && (!best || (s.ts || 0) > (best.ts || 0))) best = s; });
+  return best;
 }
+function schrijfOpslag(id, s) {
+  const naam = standNaam(id);
+  s.ts = Math.max(Date.now(), (laatsteTs[id] || 0) + 1);
+  const tekst = JSON.stringify(s);
+  laatsteTs[id] = s.ts;
+  GEHEUGEN[naam] = tekst;
+  const okLs = lsZet(naam, tekst);
+  let klein = tekst;
+  if (encodeURIComponent(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(Object.assign({}, s, { kb: null, lm: undefined, dg: String(s.dg || '').split('.').slice(-15).join('.') }));
+  let okKoek = false;
+  if (encodeURIComponent(klein).length + naam.length <= KOEK_MAX) { koekSchrijf(naam, klein); okKoek = koekRauw(naam) === klein; }
+  bewaarFout = !okLs && !(okKoek && klein === tekst);
+  const m = document.getElementById('bewaar-fout'); if (m) m.hidden = !bewaarFout;
+}
+function wisOpslag(id) {
+  const naam = standNaam(id);
+  maakKopie(id, 'voor het wissen');
+  delete GEHEUGEN[naam]; delete laatsteTs[id];
+  lsZet(naam, null); koekSchrijf(naam, '');
+}
+/* reservekopieën: elke speeldag één, plus één vóór elke ingreep in het ouderscherm */
+const kopieNaam = id => 'mistvallei_kopie_' + id;
+function leesKopieen(id) { try { const l = JSON.parse(lsLees(kopieNaam(id)) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+function maakKopie(id, waarom = '') {
+  const s = leesOpslag(id); if (!s || s.nieuw) return;
+  const l = leesKopieen(id);
+  if (!waarom && l.some(k => !k.w && k.d === dagNr())) return;
+  l.push({ d: dagNr(), t: Date.now(), w: waarom, s });
+  const dag = l.filter(k => !k.w).slice(-5), extra = l.filter(k => k.w).slice(-4);
+  lsZet(kopieNaam(id), JSON.stringify([...dag, ...extra].sort((a, b) => a.t - b.t)));
+}
+function laad() { const s = leesOpslag(SID); laatsteTs[SID] = s ? s.ts || 0 : 0; return s; }
 /* ---------- toestand ---------- */
 const st = {
   energie: 6, munten: 0, hout: 0, steen: 0,
@@ -97,14 +138,17 @@ function decodeer(c) {
   return d;
 }
 function bewaarNu() {
+  if (!geladen) return; // nooit een half geladen of net geleegde boerderij bewaren
   try {
+    // heeft een ander tabblad intussen verder gespeeld? Bewaar die stand dan eerst als kopie.
+    const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
-    koekZet(COOKIE, JSON.stringify(s));
+    schrijfOpslag(SID, s);
   } catch (e) {}
 }
 
@@ -1142,7 +1186,7 @@ function uitslagLeesminuut(n, sec) {
 /* ======================================================================
    SPELERS, LEESHULP, ONTDEKKINGSBOEK en MISTVELDEN
    ====================================================================== */
-function leesCookie(id) { try { const c = koekLees('mistvallei_' + id); return c ? JSON.parse(c) : null; } catch (e) { return null; } }
+const leesCookie = leesOpslag;
 // welke speler nu speelt: een cookie die verdwijnt als de browser sluit
 function sessieSpeler() { return koekLees('mv_speler'); }
 function zetSessieSpeler(id) { koekZet('mv_speler', id, true); }
@@ -1153,7 +1197,7 @@ function kiesSpeler() {
   let id = SPELERS[qs] && !gewisseld ? qs : null;
   if (!id) id = sessieSpeler();
   if (SPELERS[id]) { zetSpeler(id); zetSessieSpeler(id); return start(); }
-  const k = $('#kies-speler'); k.hidden = false;
+  const k = $('#kies-speler'); k.hidden = false; tekenCodeTip();
   const lijst = $('#speler-kaarten'); lijst.innerHTML = '';
   Object.entries(SPELERS).forEach(([sid, p]) => {
     const c = leesCookie(sid);
@@ -1315,7 +1359,7 @@ function spelerData(id) {
   if (id === SID) { bewaarNu(); }
   return leesCookie(id);
 }
-function schrijfSpelerData(id, s) { koekZet('mistvallei_' + id, JSON.stringify(s)); }
+const schrijfSpelerData = schrijfOpslag;
 function ondUit(s, k) {
   if (k === 'tafels') { const n = s.n || {}; return { niv: n.niv || 0, hist: n.hist || [], goed: n.goed || 0, tot: n.tot || 0, laatst: n.laatst || 0 }; }
   const x = s.od && s.od[k];
@@ -1331,6 +1375,13 @@ function zetNiveauIn(s, k, niv) {
 }
 function dagenUit(s) { const d = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [a, b] = x.split('-'); d[a] = +b; }); return d; }
 
+const vragenIn = s => Object.keys(NAAM_OND).reduce((a, k) => a + ondUit(s, k).tot, 0);
+const codeDag = () => +(lsLees('mistvallei_code') || koekLees('mv_code') || 0);
+function tekenCodeTip() { // eens per week een herinnering, alleen als er al geoefend is
+  const nodig = dagNr() - codeDag() >= 7 && Object.keys(SPELERS).some(id => { const s = leesOpslag(id); return s && !s.nieuw && vragenIn(s) >= 20; });
+  $('#btn-ouders').textContent = nodig ? 'Voor ouders: bewaar een nieuwe voortgangscode' : 'Voor ouders';
+  $('#kies-tip').hidden = !nodig;
+}
 function openOuders() {
   if (sessie) return;
   openOefen('Ouderscherm');
@@ -1378,6 +1429,7 @@ function toonOuders(id) {
   const shows = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));
   const lhStr = s.lh || (SPELERS[id].leeshulp ? '111' : '000');
   const dagenTot = TOETS_DAG - nu;
+  const kopieen = leesKopieen(id).reverse();
   body.innerHTML = `<div class="ouders">
     <div class="ouder-tabs">${Object.entries(SPELERS).map(([sid, p]) => `<button class="knop knop-klein ${sid === id ? 'knop-oranje' : 'knop-licht'}" data-tab="${sid}">${p.naam} <span class="klein">groep ${p.groep}</span></button>`).join('')}</div>
     <section><h3>Oefenmomenten tot de toets</h3>
@@ -1403,12 +1455,17 @@ function toonOuders(id) {
     </section>
     <section><h3>Verder spelen op een ander apparaat</h3>
       <p>Met deze code neem je de voortgang van <b>beide jongens</b> mee naar een andere computer of tablet. Kopieer de code, open daar de Mistvallei, ga naar het ouderscherm en plak de code.</p>
+      <p>Bewaar ook elke week een code in een notitie of mail. Wist het apparaat zijn gegevens, dan zet je alles daarmee terug. ${codeDag() ? `Laatste code: <b>${datumVan(codeDag())}</b>.` : 'Je hebt op dit apparaat nog geen code gemaakt.'}</p>
       <div class="knoppen links"><button class="knop knop-licht" id="code-maak">Maak code</button></div>
       <textarea id="code-uit" class="code-veld" readonly hidden aria-label="Voortgangscode"></textarea>
       <p class="klein" id="code-tip"></p>
       <textarea id="code-in" class="code-veld" placeholder="Plak hier een code van een ander apparaat" aria-label="Code plakken"></textarea>
       <div class="knoppen links"><button class="knop knop-licht" id="code-laad">Code gebruiken</button></div>
       <p class="klein" id="code-in-tip"></p>
+    </section>
+    <section><h3>Reservekopieën van ${SPELERS[id].naam}</h3>
+      <p>Het spel maakt elke speeldag vanzelf een kopie op dit apparaat. Gaat er iets mis, dan zet je hier een eerdere stand terug.</p>
+      ${kopieen.length ? `<ul class="kopieen">${kopieen.map((k, i) => `<li><span><b>${datumVan(k.d)}, ${new Date(k.t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</b>${k.w ? ` <span class="klein">${k.w}</span>` : ''}<br><span class="klein">${vragenIn(k.s)} vragen gedaan · ${k.s.e} energie</span></span><button class="knop knop-klein knop-licht" data-kopie="${i}">Terugzetten</button></li>`).join('')}</ul>` : '<p class="klein">Er is nog geen kopie. De eerste komt er zodra hij het spel opnieuw opent.</p>'}
     </section>
     <section><h3>Overig</h3>
       <div class="knoppen links"><button class="knop knop-licht" id="pin-wis">Pincode wijzigen</button><button class="knop knop-rood" id="speler-wis">Voortgang van ${SPELERS[id].naam} wissen</button></div>
@@ -1430,24 +1487,30 @@ function toonOuders(id) {
     else pasAan(d => { const a = (d.lh || lhStr).split(''); a[i] = c.checked ? '1' : '0'; d.lh = a.join(''); });
   }));
   $('#code-maak').addEventListener('click', async () => {
-    const c = await maakCode(); const t = $('#code-uit'); t.hidden = false; t.value = c; t.select();
+    const c = await maakCode(); koekZet('mv_code', String(dagNr())); lsZet('mistvallei_code', String(dagNr())); tekenCodeTip(); const t = $('#code-uit'); t.hidden = false; t.value = c; t.select();
     try { await navigator.clipboard.writeText(c); $('#code-tip').textContent = 'De code is gekopieerd. Plak hem op het andere apparaat.'; } catch (e) { $('#code-tip').textContent = 'Selecteer de code en kopieer hem.'; }
   });
   $('#code-laad').addEventListener('click', async () => {
-    const ok = await leesCode($('#code-in').value.trim());
+    bewaarNu(); const ok = await leesCode($('#code-in').value.trim());
     $('#code-in-tip').textContent = ok ? 'De voortgang is overgezet. Kies hierna wie er speelt.' : 'Deze code werkt niet. Kopieer hem nog een keer helemaal.';
-    if (ok) setTimeout(() => { oefen.hidden = true; document.body.style.overflow = ''; sessie = null; zetSessieSpeler(''); gewisseld = true; geladen = false; resetSt(); kiesSpeler(); }, 1200);
+    if (ok) { geladen = false; setTimeout(naarKeuze, 1200); }
   });
+  body.querySelectorAll('[data-kopie]').forEach(b => b.addEventListener('click', () => {
+    if (!b.dataset.zeker) { b.dataset.zeker = 1; b.textContent = 'Zeker weten?'; return; }
+    maakKopie(id, 'voor het terugzetten'); schrijfOpslag(id, JSON.parse(JSON.stringify(kopieen[+b.dataset.kopie].s)));
+    geladen = false; naarKeuze();
+  }));
   $('#pin-wis').addEventListener('click', () => { koekZet('mv_ouder', ''); GEHEUGEN.mv_ouder = null; openOuders(); });
   $('#speler-wis').addEventListener('click', e => {
     const b = e.currentTarget;
     if (!b.dataset.zeker) { b.dataset.zeker = 1; b.textContent = `Zeker weten? Tik nog een keer`; return; }
-    koekZet('mistvallei_' + id, ''); GEHEUGEN['mistvallei_' + id] = null;
+    wisOpslag(id);
     if (id === SID) { herlaadSpeler(); return; }
     $('#overig-tip').textContent = `De voortgang van ${SPELERS[id].naam} is gewist.`;
   });
 }
 function leegSpeler(id) { return { v: 1, e: 6, m: 0, h: 0, s: 0, b: '', mi: '', o: [], n: { niv: SPELERS[id].start, hist: [], hulp: {}, fouten: {}, reeks: 0, start: SPELERS[id].start }, od: {}, nieuw: 1 }; }
+function naarKeuze() { oefen.hidden = true; document.body.style.overflow = ''; sessie = null; zetSessieSpeler(''); gewisseld = true; geladen = false; resetSt(); kiesSpeler(); }
 function herlaadSpeler() { oefen.hidden = true; document.body.style.overflow = ''; sessie = null; resetSt(); geladen = false; start(); }
 $('#btn-ouders').addEventListener('click', openOuders);
 
@@ -1456,7 +1519,7 @@ const b64 = u8 => { let s = ''; u8.forEach(c => { s += String.fromCharCode(c); }
 const unb64 = t => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
 async function maakCode() {
   bewaarNu();
-  const alles = {}; Object.keys(SPELERS).forEach(id => { const d = koekLees('mistvallei_' + id); if (d) alles[id] = JSON.parse(d); });
+  const alles = {}; Object.keys(SPELERS).forEach(id => { const d = leesOpslag(id); if (d) alles[id] = d; });
   const tekst = new TextEncoder().encode(JSON.stringify(alles));
   if (window.CompressionStream) {
     try { const buf = await new Response(new Blob([tekst]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(); return 'MV1.' + b64(new Uint8Array(buf)); } catch (e) {}
@@ -1472,7 +1535,7 @@ async function leesCode(c) {
     else if (kop !== 'MV0.') return false;
     const alles = JSON.parse(new TextDecoder().decode(bytes));
     let n = 0;
-    Object.keys(SPELERS).forEach(id => { if (alles[id] && alles[id].v === 1) { schrijfSpelerData(id, alles[id]); n++; } });
+    Object.keys(SPELERS).forEach(id => { if (alles[id] && alles[id].v === 1) { maakKopie(id, 'voor het overzetten'); schrijfSpelerData(id, alles[id]); n++; } });
     return n > 0;
   } catch (e) { return false; }
 }
@@ -1580,7 +1643,8 @@ $('#btn-klus').addEventListener('click', () => startVolgendeKlus());
 const resetGedaan = {};
 function start() {
   const q = new URLSearchParams(location.search);
-  if (q.has('reset') && !resetGedaan[SID]) { resetGedaan[SID] = 1; koekZet(COOKIE, ''); GEHEUGEN[COOKIE] = null; }
+  if (q.has('reset') && !resetGedaan[SID]) { resetGedaan[SID] = 1; wisOpslag(SID); }
+  maakKopie(SID);
   const s = laad();
   if (s && !s.nieuw) {
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
@@ -1622,7 +1686,7 @@ function start() {
   $('#spelernaam').textContent = SPELER;
   bouwVeld(); tekenPlekken(); tekenAlles();
   if (!st.introGezien) speelIntro(0); else lisa(`Welkom terug, ${SPELER}! ${standaardTip()}`);
-  geladen = true; bewaarNu();
+  geladen = true; bewaarNu(); tekenCodeTip();
 }
 
 /* testhaak */
@@ -1632,5 +1696,14 @@ window.render_game_to_text = () => JSON.stringify({
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
 
+/* Vraag de browser om de gegevens niet zomaar op te ruimen */
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+/* Terug in dit tabblad terwijl in een ander tabblad verder is gespeeld: laad de nieuwste stand */
+document.addEventListener('visibilitychange', () => {
+  if (!geladen) return;
+  const s = leesOpslag(SID), nieuwer = s && (s.ts || 0) > (laatsteTs[SID] || 0);
+  if (document.visibilityState === 'hidden') { if (!nieuwer) bewaarNu(); return; }
+  if (nieuwer && !sessie && oefen.hidden) herlaadSpeler();
+});
 kiesSpeler();
 })();
