@@ -19,9 +19,11 @@ const KETENS = {
   koe:  { max: 5, namen: ['kalfje', 'jonge koe', 'melkkoe', 'stier', 'gouden koe'] },
   zon: { max: 5, namen: ['zonnepitten', 'kiemplantje', 'bloemknop', 'zonnebloem', 'gouden zonnebloem'] },
   schaap: { max: 5, namen: ['lammetje', 'jong schaap', 'schaap', 'ram', 'gouden schaap'] },
+  mais: { max: 5, namen: ['maiskorrels', 'maisplantje', 'maisplant', 'maiskolf', 'gouden maiskolf'] },
+  varken: { max: 5, namen: ['biggetje', 'jong varken', 'varken', 'beer', 'gouden varken'] },
 };
-const LETTER = { zaad: 'z', kip: 'k', munt: 'm', wortel: 'w', koe: 'c', zon: 'o', schaap: 'a' }; // voor de opslag en het ontdekkingsboek
-const ZAK = { zaadzak: 'zaad', wortelzak: 'wortel', hooibaal: 'koe', pittenpot: 'zon', voerbak: 'schaap' }; // tik erop: kost energie, geeft iets nieuws
+const LETTER = { zaad: 'z', kip: 'k', munt: 'm', wortel: 'w', koe: 'c', zon: 'o', schaap: 'a', mais: 'i', varken: 'v' }; // voor de opslag en het ontdekkingsboek
+const ZAK = { zaadzak: 'zaad', wortelzak: 'wortel', hooibaal: 'koe', pittenpot: 'zon', voerbak: 'schaap', maismand: 'mais', voerton: 'varken' }; // tik erop: kost energie, geeft iets nieuws
 /* Land dat je met munten koopt. Nummer 0 is de eigen boerderij. 'goed' = goede antwoorden sinds het vorige stuk land. */
 const LANDEN = [
   { k: 'thuis', naam: 'De boerderij', img: 'zaad3' },
@@ -29,8 +31,10 @@ const LANDEN = [
   { k: 'koe', naam: 'De koeienwei', img: 'koe3', prijs: 90, goed: 60, soort: 'koe', zak: 'hooibaal', wat: 'Hier komen koeien wonen.' },
   { k: 'zon', naam: 'Het zonnebloemenveld', kort: 'Zonnebloemen', img: 'zon4', prijs: 130, goed: 70, soort: 'zon', zak: 'pittenpot', wat: 'Hier groeien zonnebloemen.' },
   { k: 'schaap', naam: 'De schapenwei', img: 'schaap3', prijs: 170, goed: 80, soort: 'schaap', zak: 'voerbak', wat: 'Hier komen schapen wonen.' },
+  { k: 'mais', naam: 'Het maisveld', img: 'mais4', prijs: 210, goed: 90, soort: 'mais', zak: 'maismand', wat: 'Hier groeit mais.' },
+  { k: 'varken', naam: 'De varkenswei', img: 'varken3', prijs: 250, goed: 100, soort: 'varken', zak: 'voerton', wat: 'Hier komen varkens wonen.' },
 ];
-const LAND_MIST = 2; // stukken die nog helemaal in de mist liggen
+const LAND_MIST = 0; // stukken die nog helemaal in de mist liggen
 const MUNTWAARDE = [1, 3, 10, 30, 100];
 const VAST = {
   rots:   { tik: 2, geeft: 'steen', naam: 'rots' },
@@ -144,12 +148,12 @@ const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60
 /* compacte codering voor het veld */
 function codeer(d) {
   if (!d) return '';
-  const map = { ...LETTER, rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K', wortelzak: 'W', hooibaal: 'H', pittenpot: 'P', voerbak: 'V' };
+  const map = { ...LETTER, rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K', wortelzak: 'W', hooibaal: 'H', pittenpot: 'P', voerbak: 'V', maismand: 'M', voerton: 'T' };
   return map[d.t] + (d.lv || '') + (d.tik ? '.' + d.tik : '');
 }
 function decodeer(c) {
   if (!c) return null;
-  const map = { z: 'zaad', k: 'kip', m: 'munt', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal', o: 'zon', a: 'schaap', P: 'pittenpot', V: 'voerbak' };
+  const map = { z: 'zaad', k: 'kip', m: 'munt', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal', o: 'zon', a: 'schaap', P: 'pittenpot', V: 'voerbak', i: 'mais', v: 'varken', M: 'maismand', T: 'voerton' };
   const [kop, tik] = c.split('.');
   const t = map[kop[0]]; if (!t) return null;
   const d = { t };
@@ -255,7 +259,7 @@ function tekenVak(i, nieuw = false) {
 function naamVan(d) {
   if (KETENS[d.t]) return KETENS[d.t].namen[d.lv - 1];
   if (VAST[d.t]) return VAST[d.t].naam;
-  return { zaadzak: 'zaadzak', kist: 'voorraadkist', wortelzak: 'zak met wortelzaadjes', hooibaal: 'hooibaal', pittenpot: 'pot met zonnepitten', voerbak: 'voerbak' }[d.t] || d.t;
+  return { zaadzak: 'zaadzak', kist: 'voorraadkist', wortelzak: 'zak met wortelzaadjes', hooibaal: 'hooibaal', pittenpot: 'pot met zonnepitten', voerbak: 'voerbak', maismand: 'mand met maiskorrels', voerton: 'ton met varkensvoer' }[d.t] || d.t;
 }
 function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenKlussen(); tekenLanden(); }
 function tekenVoorraad() {
@@ -362,7 +366,7 @@ function geenEnergie() {
 function tik(i) {
   if (st.mist[i]) { lisa('Daar ligt nog mist. Hoe meer sommen je goed maakt, hoe meer de mist optrekt.'); return; }
   const d = st.veld[i]; if (!d) return;
-  const geeftNieuw = ZAK[d.t] || (['kip', 'koe', 'schaap'].includes(d.t) && d.lv >= 3 ? d.t : null);
+  const geeftNieuw = ZAK[d.t] || (['kip', 'koe', 'schaap', 'varken'].includes(d.t) && d.lv >= 3 ? d.t : null);
   if (geeftNieuw) {
     if (st.energie <= 0) return geenEnergie();
     const plek = vrijVakBij(i);
@@ -1379,7 +1383,7 @@ function openBoek() {
   const dicht = LANDEN.slice(st.velden.length).map(l => l.soort), ketens = Object.entries(KETENS).filter(([t]) => !dicht.includes(t));
   const totaal = ketens.reduce((a, [, k]) => a + k.max, 0);
   $('#oefen-status').innerHTML = `<span class="klein boek-teller">${st.boek.length / 2} van ${totaal}</span>`;
-  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', wortel: 'Op het wortelveld', koe: 'In de koeienwei', zon: 'In het zonnebloemenveld', schaap: 'In de schapenwei' };
+  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', wortel: 'Op het wortelveld', koe: 'In de koeienwei', zon: 'In het zonnebloemenveld', schaap: 'In de schapenwei', mais: 'Op het maisveld', varken: 'In de varkenswei' };
   body.innerHTML = `<div class="boek">${ketens.map(([t, k]) => `<section class="boek-rij"><h3>${titels[t] || t}</h3><div class="boek-items">${k.namen.map((n, i) => {
     const ok = st.boek.includes(LETTER[t] + (i + 1));
     return `<figure class="boek-item ${ok ? '' : 'onbekend'}"><img src="assets/${t}${i + 1}.webp" alt=""><figcaption>${ok ? n : '?'}</figcaption></figure>`;
@@ -1409,6 +1413,8 @@ const LAND_TIP = {
   koe: 'Tik op de hooibaal, dan komt er een kalfje. Een melkkoe of een stier kan ook een kalfje lokken.',
   zon: 'Tik op de pot voor zonnepitten. Drie dezelfde bij elkaar groeien uit tot iets moois.',
   schaap: 'Tik op de voerbak, dan komt er een lammetje. Een schaap of een ram kan ook een lammetje lokken.',
+  mais: 'Tik op de mand voor maiskorrels. Drie dezelfde bij elkaar groeien uit tot een maisplant.',
+  varken: 'Tik op de ton met voer, dan komt er een biggetje. Een varken of een beer kan ook een biggetje lokken. Een beer is een mannetjesvarken.',
 };
 function gaNaarLand(i) { if (!st.velden[i]) return; st.land = i; tekenAlles(); bewaarNu(); }
 function beginLand(l) {
@@ -1444,7 +1450,7 @@ function openKaart() {
     return `<section class="land te-koop"><img class="land-img" src="assets/${l.img}.webp" alt=""><h3>${l.naam}</h3><p class="klein">${l.wat}</p>${balk('munt1', st.munten, l.prijs, 'munten')}${balk('energie', goedVoorLand(), l.goed, 'goede antwoorden')}<button class="knop knop-oranje" id="land-koop" ${kanKopen() ? '' : 'disabled'}>Koop voor ${l.prijs} munten</button></section>`;
   };
   body.innerHTML = `<div class="landen">${LANDEN.map(kaart).join('')}${Array(LAND_MIST).fill('<section class="land in-mist"><h3>?</h3><p class="klein">Hier hangt nog dikke mist.</p></section>').join('')}</div>
-    <p class="klein landen-tip">Munten verdien je met bestellingen, klussen en voorraadkisten. Goede antwoorden tellen op elke plek van de boerderij.</p>`;
+    <p class="klein landen-tip">${n === LANDEN.length ? 'De hele vallei is van jou. ' : ''}Munten verdien je met bestellingen, klussen en voorraadkisten. Goede antwoorden tellen op elke plek van de boerderij.</p>`;
   body.querySelectorAll('[data-ga]').forEach(b => b.addEventListener('click', () => { sluitOefen(); gaNaarLand(+b.dataset.ga); }));
   const k = $('#land-koop'); if (k) k.addEventListener('click', koopLand);
 }

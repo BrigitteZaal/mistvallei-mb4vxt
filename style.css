@@ -528,3 +528,9 @@ button.pil { cursor: pointer; }
 .veld[data-land="schaap"] .vak { background: radial-gradient(circle at 35% 30%, #8fd3a6, #67b585 70%); }
 .veld[data-land="schaap"] .vak:nth-child(odd) { background: radial-gradient(circle at 35% 30%, #9bdcb1, #74c091 70%); }
 @media (max-width: 560px) { .landen { grid-template-columns: repeat(2, minmax(0, 1fr)); } .land h3 { font-size: 1.02rem; } }
+.veld[data-land="mais"] .vak { background: radial-gradient(circle at 35% 30%, #efcfa4, #deb27c 70%); }
+.veld[data-land="mais"] .vak:nth-child(odd) { background: radial-gradient(circle at 35% 30%, #f5d9b2, #e6bd8a 70%); }
+.veld[data-land="varken"] .vak { background: radial-gradient(circle at 35% 30%, #ad9384, #8f7466 70%); }
+.veld[data-land="varken"] .vak:nth-child(odd) { background: radial-gradient(circle at 35% 30%, #b89f90, #9a7f71 70%); }
+@media (max-width: 560px) { .land-balk.veel { gap: 4px; } .land-balk.veel .land-tab:not(.nu):not(.land-kaart-knop) { padding: 3px 4px; } }
+@media (max-width: 1100px) { .land-balk.veel { gap: 4px; } .land-balk.veel .land-tab:not(.nu):not(.land-kaart-knop) { padding: 3px 4px; } }
