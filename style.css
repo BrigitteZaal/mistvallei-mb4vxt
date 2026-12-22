@@ -521,3 +521,10 @@ button.pil { cursor: pointer; }
 @media (max-width: 560px) { .land-tab { font-size: .92rem; padding-right: 10px; } .landen { grid-template-columns: 1fr 1fr; gap: 8px; } .land { padding: 8px; } .land-img { width: 64px; height: 64px; } .land .knop { white-space: normal; } }
 @media (max-width: 1100px) { .land-balk { gap: 6px; } .land-tab { font-size: .95rem; gap: 4px; padding: 3px 9px 3px 5px; } .land-tab img { width: 28px; height: 28px; } .land-kaart-knop { padding-left: 10px; } }
 @media (max-width: 560px) { .boek-item { width: 62px; padding: 5px 1px; } .boek-item figcaption { font-size: .68rem; letter-spacing: 0; } }
+.land-balk.veel .land-tab:not(.nu):not(.land-kaart-knop) { padding: 3px 7px; }
+.land-balk.veel .land-tab:not(.nu):not(.land-kaart-knop) span { display: none; }
+.veld[data-land="zon"] .vak { background: radial-gradient(circle at 35% 30%, #dde8a6, #c3d27c 70%); }
+.veld[data-land="zon"] .vak:nth-child(odd) { background: radial-gradient(circle at 35% 30%, #e6efb4, #cfdc8a 70%); }
+.veld[data-land="schaap"] .vak { background: radial-gradient(circle at 35% 30%, #8fd3a6, #67b585 70%); }
+.veld[data-land="schaap"] .vak:nth-child(odd) { background: radial-gradient(circle at 35% 30%, #9bdcb1, #74c091 70%); }
+@media (max-width: 560px) { .landen { grid-template-columns: repeat(2, minmax(0, 1fr)); } .land h3 { font-size: 1.02rem; } }
