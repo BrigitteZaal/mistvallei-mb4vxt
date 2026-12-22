@@ -534,3 +534,31 @@ button.pil { cursor: pointer; }
 .veld[data-land="varken"] .vak:nth-child(odd) { background: radial-gradient(circle at 35% 30%, #b89f90, #9a7f71 70%); }
 @media (max-width: 560px) { .land-balk.veel { gap: 4px; } .land-balk.veel .land-tab:not(.nu):not(.land-kaart-knop) { padding: 3px 4px; } }
 @media (max-width: 1100px) { .land-balk.veel { gap: 4px; } .land-balk.veel .land-tab:not(.nu):not(.land-kaart-knop) { padding: 3px 4px; } }
+
+/* ---------- gebouwen ---------- */
+.gebouwen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.gebouw { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; box-shadow: 0 3px 0 #e5cf9a; color: var(--inkt); }
+.gebouw > img:first-child { width: 92px; height: 92px; object-fit: contain; }
+.gebouw .plek-naam { font-size: .95rem; }
+.geb-product { position: absolute; right: 6px; top: 60px; width: 44px; height: 44px; object-fit: contain; }
+.geb-stand { font-size: .85rem; color: var(--inkt-zacht); font-weight: 700; }
+.gebouw.roept { border-color: var(--oranje-donker); background: #fff3cf; box-shadow: 0 3px 0 var(--oranje); }
+.gebouw.roept .geb-stand { color: #a34a0c; }
+.gebouw-scherm { display: grid; grid-template-columns: 230px 1fr; gap: 20px; align-items: center; }
+.geb-foto { width: 100%; max-width: 230px; }
+.geb-rechts > p { margin: 0 0 10px; font-size: 1.1rem; line-height: 1.45; }
+.geb-rechts > .klein { margin: 12px 0 0; font-size: .92rem; }
+.geb-rechts > .knop { margin-top: 10px; }
+.geb-groot { width: 96px; height: 96px; object-fit: contain; display: block; }
+.recepten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.recept { background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; padding: 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.recept h3 { font-family: var(--kop); margin: 0; font-size: 1.1rem; }
+.recept p { margin: 0; }
+.recept .order-items { gap: 12px; }
+.recept-prijs { font-family: var(--kop); font-weight: 800; color: #a34a0c; display: flex; align-items: center; gap: 4px; }
+.recept-prijs img { width: 24px; height: 24px; }
+.recept .knop { margin-top: auto; }
+.geb-nieuw { animation: geb-nieuw .6s ease; }
+@keyframes geb-nieuw { 0% { transform: scale(.8); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (max-width: 560px) { .gebouw-scherm { grid-template-columns: 1fr; justify-items: center; gap: 8px; } .geb-foto { width: 130px; } .geb-rechts { width: 100%; } .geb-groot { width: 72px; height: 72px; } .recept .knop { white-space: normal; } }
+@media (prefers-reduced-motion: reduce) { .geb-nieuw { animation: none; } }
