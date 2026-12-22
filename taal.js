@@ -8,12 +8,15 @@ const K = l => l[Math.floor(Math.random() * l.length)];
 const schud = l => { const a = l.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const hoofd = s => s.charAt(0).toUpperCase() + s.slice(1);
 const slug = w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/gi, '').toLowerCase();
+let dwing = null, laatste = null; // dwing: dit woord moet terugkomen; laatste: het woord van de laatst gemaakte vraag
 const recent = {}; // per onderdeel: laatst gebruikte items, zodat ze niet steeds terugkomen
 function vers(key, lijst, id = x => x, max = 12) {
   const r = recent[key] || (recent[key] = []);
+  const terug = dwing != null && lijst.find(x => id(x) === dwing);
+  if (terug) { laatste = dwing; r.push(dwing); return terug; }
   let kandidaten = lijst.filter(x => !r.includes(id(x)));
   if (!kandidaten.length) kandidaten = lijst;
-  const x = K(kandidaten); r.push(id(x)); if (r.length > Math.min(max, Math.floor(lijst.length * .7))) r.shift();
+  const x = K(kandidaten); laatste = id(x); r.push(id(x)); if (r.length > Math.min(max, Math.floor(lijst.length * .7))) r.shift();
   return x;
 }
 const gat = (zin, w) => zin.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\']/g, '\\$&'), 'i'), '<span class="gat">…</span>');
@@ -21,6 +24,7 @@ const gat = (zin, w) => zin.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\']/g,
 /* ---------------- SPELLING ---------------- */
 function categorieVoor(niv, alleenDictee) {
   const c = D.SPELLING.filter(c => c.niv <= niv && (!alleenDictee || c.dictee));
+  if (dwing != null) { const t = c.find(x => x.items.some(i => i.w === dwing)); if (t) return t; }
   // nieuwere categorieën vaker
   const gewogen = []; c.forEach(x => { const w = x.niv >= niv - 1 ? 3 : 1; for (let i = 0; i < w; i++) gewogen.push(x); });
   return K(gewogen);
@@ -30,7 +34,7 @@ function kiesVraag(c, it) {
   return { soort: 'kies', tekst: 'Welk woord is goed geschreven?', som: gat(it.zin, it.w), keuzes, ant: it.w, uitleg: c.uitleg + ` Het is <b>${it.w}</b>.`, cat: c.k };
 }
 function wwTT(niv) {
-  const kandidaten = D.WW.filter(w => (D.WW_ZIN[w[0]] || []).length && (niv >= 3 || /d$/.test(w[0]) || Math.random() < .3));
+  const kandidaten = D.WW.filter(w => (D.WW_ZIN[w[0]] || []).length && (w[0] === dwing || niv >= 3 || /d$/.test(w[0]) || Math.random() < .3));
   const [stam] = vers('ww', kandidaten, w => w[0]);
   const rest = K(D.WW_ZIN[stam]);
   const vorm = K(niv >= 3 ? ['ik', 'jij', 'hij', 'naam', 'jijInv', 'hijInv'] : ['ik', 'jij', 'hij', 'naam', 'hij']);
@@ -152,7 +156,7 @@ const WOORDEN = {
     }
     // vooral uitdrukkingen rond het eigen niveau, soms een makkelijkere om hem vast te houden
     const alle = D.UITDRUKKINGEN, rond = alle.filter(u => u[2] <= niv + 1 && u[2] >= Math.min(niv - 1, 4)), lager = alle.filter(u => u[2] < niv - 1);
-    const u = vers('ud', lager.length && Math.random() < .2 ? lager : rond, x => x[0], 30);
+    const u = vers('ud', dwing != null ? alle : lager.length && Math.random() < .2 ? lager : rond, x => x[0], 30);
     const anders = schud(alle.filter(x => x[0] !== u[0] && x[2] <= Math.max(niv + 1, 3) && !(u[3] && x[3] === u[3])));
     const fout = []; for (const x of anders) if (fout.length < 3 && !(x[3] && fout.some(f => f[3] === x[3]))) fout.push(x);
     const uitleg = `"${hoofd(u[0])}" betekent: ${u[1]}. ${u[4] ? `Voorbeeld: ${u[4]}` : 'Een uitdrukking moet je niet letterlijk nemen.'}`;
@@ -213,6 +217,20 @@ const SNEL = {
     return { soort: 'flits', flits: w, tekst: 'Kijk goed. Welk woord zag je?', keuzes: schud([w, ...lijktOp(w)]), ant: w, uitleg: `Het woord was <b>${w}</b>. Kijk de volgende keer meteen naar het hele woord, van links naar rechts.` };
   },
 };
+
+/* ---------------- FOUTEN HERHALEN ----------------
+   Elke vraag over één woord krijgt hid (het woord) en hniv (het niveau waarop hij gemaakt is).
+   Met ctx.herhaal maakt een onderdeel opnieuw een vraag over dat woord. */
+const HERHAAL = ['dictee', 'kies', 'meervoud', 'ww', 'wwvt', 'wwvd', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr', 'flits'];
+[SPELLING, WOORDEN, SNEL].forEach(o => {
+  const maak = o.maak;
+  o.maak = (niv, soort, ctx) => {
+    laatste = null; dwing = ctx && ctx.herhaal != null ? ctx.herhaal : null;
+    let v; try { v = maak(niv, soort, ctx); } finally { dwing = null; }
+    if (laatste != null && HERHAAL.includes(v.soort)) { v.hid = laatste; v.hniv = niv; if (v.zonderStem) { v.zonderStem.hid = laatste; v.zonderStem.hniv = niv; } }
+    return v;
+  };
+});
 
 window.MV_TAAL = { spelling: SPELLING, woorden: WOORDEN, lezen: LEZEN, snel: SNEL };
 window.MV_TAALHULP = { schud, lijktOp, slug };

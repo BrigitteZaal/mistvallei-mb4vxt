@@ -72,6 +72,8 @@ function schrijfOpslag(id, s) {
   const okLs = lsZet(naam, tekst);
   let klein = tekst;
   if (encodeURIComponent(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(Object.assign({}, s, { kb: null, lm: undefined, dg: String(s.dg || '').split('.').slice(-15).join('.') }));
+  // past het nog niet, dan gaat de herhaallijst uit de reserve (de gewone opslag houdt alles)
+  if (encodeURIComponent(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(Object.assign(JSON.parse(klein), { hw: '' }));
   let okKoek = false;
   if (encodeURIComponent(klein).length + naam.length <= KOEK_MAX) { koekSchrijf(naam, klein); okKoek = koekRauw(naam) === klein; }
   bewaarFout = !okLs && !(okKoek && klein === tekst);
@@ -102,7 +104,7 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
-  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [],
+  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0,
   ond: {}, klussen: null,
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -146,7 +148,7 @@ function bewaarNu() {
       v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       b: st.veld.map(codeer).join(','), mi: st.mist.map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
     schrijfOpslag(SID, s);
   } catch (e) {}
@@ -619,9 +621,47 @@ function uitlegKeer(a, b) {
   return `Weet je ${hulp} × ${b}? Dat is ${hulp * b}. Dan nog ${a - hulp} × ${b} = ${(a - hulp) * b} erbij. Samen ${a * b}.`;
 }
 
+/* fouten herhalen: een woord dat fout ging komt terug, eerst dezelfde dag, dan na 1 dag en dan na 4 dagen.
+   Drie keer in één keer goed: van de lijst. Opgeslagen als code + niveau + stap + dag ~ woord. */
+const HW_CODE = { dictee: 'd', kies: 'k', meervoud: 'm', ww: 'w', wwvt: 'v', wwvd: 'x', betekenis: 'b', welkwoord: 'l', synoniem: 'y', tegendeel: 't', uitdrukking: 'u', welkeuitdr: 'r', flits: 'f' };
+const HW_SOORT = Object.fromEntries(Object.entries(HW_CODE).map(([a, b]) => [b, a]));
+const HW_GROEP = { kies: 'dictee', welkwoord: 'betekenis', welkeuitdr: 'uitdrukking' }; // zelfde woord, andere vraagvorm
+const HW_OND = { dictee: 'spelling', kies: 'spelling', meervoud: 'spelling', ww: 'spelling', wwvt: 'spelling', wwvd: 'spelling', flits: 'snel' };
+const HW_WISSEL = { betekenis: 'welkwoord', welkwoord: 'betekenis', uitdrukking: 'welkeuitdr', welkeuitdr: 'uitdrukking' };
+const HW_MAX = 40, HW_WACHT = [0, 1, 4];
+const hwOnd = soort => HW_OND[soort] || 'woorden', hwGroep = soort => HW_GROEP[soort] || soort;
+const hwTekst = l => l.map(x => `${HW_CODE[x.s]}${x.n}${x.f}${x.d}~${x.id}`).join('|');
+const leesHw = t => String(t || '').split('|').map(x => { const m = /^([a-z])([0-5])([0-2])(\d+)~(.+)$/.exec(x); return m && HW_SOORT[m[1]] ? { s: HW_SOORT[m[1]], n: +m[2], f: +m[3], d: +m[4], id: m[5] } : null; }).filter(Boolean);
+let vraagTel = 0;
+function onthoud(v, goed) {
+  vraagTel++;
+  if (!v || v.hid == null) return;
+  const i = st.hw.findIndex(x => x.id === v.hid && hwGroep(x.s) === hwGroep(v.soort)), x = st.hw[i];
+  if (!goed) {
+    if (x) { x.f = 0; x.d = dagNr(); x.tel = vraagTel; return; }
+    if (st.hw.length >= HW_MAX) st.hw.splice(st.hw.reduce((b, y, j) => (y.f > st.hw[b].f ? j : b), 0), 1); // vol: het best bekende woord eruit
+    st.hw.push({ s: v.soort, n: v.hniv, f: 0, d: dagNr(), id: v.hid, tel: vraagTel });
+  } else if (x && x.d <= dagNr() && vraagTel - (x.tel || -9) > 2) {
+    x.f++;
+    if (x.f >= HW_WACHT.length) { st.hw.splice(i, 1); st.hk++; } else { x.d = dagNr() + HW_WACHT[x.f]; x.tel = vraagTel; }
+  }
+}
+function herhaalVraag(ond) { // een woord dat aan de beurt is, of null
+  if (sessie.soort === 'show' || sessie.netHerhaald) return null;
+  const o = ondState(ond), l = st.hw.filter(x => hwOnd(x.s) === ond && x.d <= dagNr() && x.n <= o.niv + 1 && vraagTel - (x.tel || -9) > 2);
+  if (!l.length || Math.random() > .65) return null;
+  const x = l.sort((a, b) => a.d - b.d)[Math.floor(Math.random() * Math.min(4, l.length))];
+  const soort = x.f > 0 && HW_WISSEL[x.s] ? HW_WISSEL[x.s] : x.s;
+  const v = REKEN[ond].maak(x.n, soort, { sessie, gelezen: st.tl, herhaal: x.id });
+  if (v.hid !== x.id) { st.hw = st.hw.filter(y => y !== x); return null; } // woord bestaat niet meer
+  v.terug = true; sessie.vorige = soort;
+  return v;
+}
+
 /* verborgen niveau: omhoog bij 8 van de laatste 10 goed, omlaag bij 3 of minder van de laatste 8 */
 function registreer(goed) {
   const t = ondState(sessie.ond);
+  onthoud(sessie.vraag, goed);
   t.laatst = dagNr(); t.tot = (t.tot || 0) + 1; if (goed) t.goed = (t.goed || 0) + 1;
   t.hist.push(goed ? 1 : 0); if (t.hist.length > 10) t.hist.shift();
   const som = t.hist.reduce((a, b) => a + b, 0);
@@ -666,8 +706,11 @@ function volgendeVraag() {
   let v;
   const o = ondState(sessie.ond);
   if (sessie.nuMakkelijker) { v = maakAlgemeen(sessie.ond, o.niv, sessie.nuMakkelijker, true); v.makkelijker = true; sessie.nuMakkelijker = null; }
-  else v = maakAlgemeen(sessie.ond, o.niv, kiesSoort());
+  else v = herhaalVraag(sessie.ond) || maakAlgemeen(sessie.ond, o.niv, kiesSoort());
+  sessie.netHerhaald = !!v.terug;
+  const terug = v.terug;
   if (v.spreek && !heeftClip(v.clip) && !stemKan() && v.zonderStem) v = v.zonderStem;
+  v.terug = terug;
   if (v.flits) { v.flitsMs = Math.round(o.flitsMs || REKEN.snel.flitsStart[o.niv]); if (st.lh.flits) v.flitsMs = Math.max(400, Math.round(v.flitsMs * 1.5)); }
   sessie.vraag = v; sessie.poging = 0; sessie.invoer = '';
   tekenStatus(); tekenVraag();
@@ -824,7 +867,7 @@ function controleer() {
     const stap = registreer(sessie.poging === 0);
     geluid.goed();
     terug.className = 'terugkoppeling goed';
-    terug.textContent = kies(['Goed zo!', 'Precies!', 'Top, dat klopt.', 'Ja! Lekker bezig.', 'Helemaal goed.']) + ` +${e} energie`;
+    terug.textContent = (v.terug && sessie.poging === 0 ? 'Deze was eerst lastig, en nu weet je hem.' : kies(['Goed zo!', 'Precies!', 'Top, dat klopt.', 'Ja! Lekker bezig.', 'Helemaal goed.'])) + ` +${e} energie`;
     if (stap === 'omhoog') sessie.omhoog = true;
     sessie.wacht = true; bewaarNu();
     setTimeout(() => { sessie.wacht = false; sessie.nr++; volgendeVraag(); }, 1100);
@@ -1375,6 +1418,14 @@ function spelerData(id) {
   return leesCookie(id);
 }
 const schrijfSpelerData = schrijfOpslag;
+function hwLijst(l) {
+  if (!l.length) return '<p class="klein">Er staan nu geen woorden op de lijst.</p>';
+  const NAAM = { ww: 'tegenwoordige tijd', wwvt: 'verleden tijd', wwvd: 'voltooid deelwoord', meervoud: 'meervoud', synoniem: 'zelfde betekenis', tegendeel: 'tegenovergestelde' };
+  return [['spelling', 'Spelling'], ['woorden', 'Woordenschat'], ['snel', 'Flitswoorden']].map(([k, t]) => {
+    const w = l.filter(x => hwOnd(x.s) === k); if (!w.length) return '';
+    return `<p class="hw-kop"><b>${t}</b></p><ul class="hw-lijst">${w.map(x => `<li>${x.id}${NAAM[x.s] ? ` <span class="klein">(${NAAM[x.s]})</span>` : ''} <span class="hw-stip" aria-label="${x.f} van 3 keer goed">${[0, 1, 2].map(i => `<i class="${i < x.f ? 'aan' : ''}"></i>`).join('')}</span></li>`).join('')}</ul>`;
+  }).join('');
+}
 function ondUit(s, k, id) {
   if (k === 'tafels') { const n = s.n || {}; return { niv: n.niv || 0, hist: n.hist || [], goed: n.goed || 0, tot: n.tot || 0, laatst: n.laatst || 0 }; }
   const x = s.od && s.od[k];
@@ -1460,6 +1511,10 @@ function toonOuders(id) {
         <td>${r.recent == null ? '–' : r.recent + '%'}</td><td>${r.totaal == null ? '–' : `${r.totaal}% <span class="klein">(${r.o.tot})</span>`}</td><td>${r.o.laatst ? datumVan(r.o.laatst) : '–'}</td></tr>`).join('')}
       </tbody></table></div>
       <p class="klein">Het niveau past zich vanzelf aan: omhoog na 8 van de 10 goed, omlaag als het echt niet lukt. Hier kun je het ook zelf instellen, bijvoorbeeld een onderdeel al op M6 laten oefenen. De jongens zien hun niveau niet.</p>
+    </section>
+    <section><h3>Woorden die terugkomen</h3>
+      <p>Gaat een woord fout, dan komt het dezelfde dag terug, daarna na 1 dag en na nog 4 dagen. Drie keer in één keer goed: dan gaat het van de lijst.${s.hk ? ` Al geleerd: <b>${s.hk}</b> ${s.hk === 1 ? 'woord' : 'woorden'}.` : ''}</p>
+      ${hwLijst(leesHw(s.hw))}
     </section>
     <section><h3>Snel lezen en de Landbouwshow</h3>
       <p>Leesminuut (woorden per minuut): ${lmTekst}<br>Tractorrace record: ${s.tr || 0} zinnen · Eierrace record: ${s.rr || 0} sommen<br>
@@ -1681,6 +1736,7 @@ function start() {
     st.klussen = s.kb || null; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
     if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
     else zetLeeshulp(SPELERS[SID].leeshulp);
+    st.hw = leesHw(s.hw); st.hk = s.hk || 0;
     st.tl = String(s.tl || '').split('.').filter(Boolean).map(Number);
     st.boek = s.bk || ''; st.mvNr = s.mv || 1;
     st.dg = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [d, sec] = x.split('-'); st.dg[d] = +sec; });

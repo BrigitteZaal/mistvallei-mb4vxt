@@ -476,3 +476,10 @@ body.ruim .ballon p { font-size: 1.08rem; line-height: 1.6; letter-spacing: .03e
 #oefen-sluit { flex-shrink: 0; }
 #oefen-status { min-width: 0; flex-shrink: 1; }
 #oefen-status, #oefen-status > * { flex-wrap: wrap; }
+/* ouderscherm: woorden die terugkomen */
+.hw-kop { margin: 8px 0 4px; }
+.hw-lijst { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.hw-lijst li { background: #fff; border: 2px solid #e5cf9a; border-radius: 10px; padding: 4px 9px; }
+.hw-stip { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
+.hw-stip i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #4d2c14; background: #fff; }
+.hw-stip i.aan { background: #58a83c; }
