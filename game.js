@@ -1411,7 +1411,7 @@ $('#btn-show').addEventListener('click', startShow);
    OUDERSCHERM
    ====================================================================== */
 const TOETS_DAG = Math.floor(Date.UTC(2027, 0, 18) / 864e5); // maandag 18 januari 2027
-const NAAM_OND = { tafels: 'Tafels en delen', getallen: 'Getallen en bewerkingen', geld: 'Geld', tijd: 'Tijd en kalender', meten: 'Meten, wegen en grafieken', meetkunde: 'Meetkunde (bouwen, spiegelen, kaart)', spelling: 'Spelling', woorden: 'Woordenschat', lezen: 'Begrijpend lezen', snel: 'Snel lezen (flitswoorden)' };
+const NAAM_OND = { tafels: 'Tafels en delen', getallen: 'Getallen en bewerkingen', geld: 'Geld', tijd: 'Tijd en kalender', meten: 'Meten, wegen en grafieken', meetkunde: 'Meetkunde', spelling: 'Spelling', woorden: 'Woordenschat', lezen: 'Begrijpend lezen', snel: 'Snel lezen (flitswoorden)' };
 const datumVan = d => new Date(d * 864e5).toLocaleDateString('nl-NL', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 function spelerData(id) {
   if (id === SID) { bewaarNu(); }
