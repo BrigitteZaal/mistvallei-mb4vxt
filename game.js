@@ -1694,7 +1694,7 @@ function openBoomhut(nieuw = '') {
 function openGitaar() {
   if (sessie) return;
   $('#oefen-status').innerHTML = '';
-  MV_GITAAR.open({ body, openOefen, audio, gi: () => st.gi, bewaar: bewaarNu, dag: dagNr, open: () => !oefen.hidden && !!body.querySelector('.gi-scherm'), terug: () => openBoomhut() });
+  MV_GITAAR.open({ body, openOefen, audio, audioNieuw: () => { stopBand(); const oud = ac; ac = null; if (oud) oud.close().catch(() => {}); return audio(); }, gi: () => st.gi, bewaar: bewaarNu, dag: dagNr, open: () => !oefen.hidden && !!body.querySelector('.gi-scherm'), terug: () => openBoomhut() });
 }
 $('#boomhut').addEventListener('click', () => openBoomhut());
 $('#bouw-regel').addEventListener('click', () => (bhOver(st.bh) ? openBoomhut() : openVijver()));
