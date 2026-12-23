@@ -76,6 +76,19 @@ const VIJVER = {
     { k: 'snoek', naam: 'snoek', kans: 7, cm: [45, 120], munten: 8 }, { k: 'goud', naam: 'gouden vis', kans: 3, cm: [20, 50], munten: 15 },
   ],
 };
+/* Het schuurfeest. Volgorde van delen, spullen en gasten nooit veranderen (staat zo in de opslag), alleen achteraan aanvullen.
+   Een deuntje is 16 tekens: per tik één teken = noot (0 tot 6, 0 is stil) + 7 x slagwerk (1 trom, 2 klap, 3 allebei). */
+const SCHUUR = {
+  delen: [{ k: 'dak', naam: 'het dak', munten: 25, steen: 6 }, { k: 'wand', naam: 'de wanden', munten: 30, steen: 6 }, { k: 'vloer', naam: 'de dansvloer', munten: 25, steen: 4 }],
+  spullen: [{ k: 'slinger', naam: 'Vlaggetjes', munten: 15 }, { k: 'lampjes', naam: 'Lampjes', munten: 20 }, { k: 'disco', naam: 'Discobal', munten: 35 },
+    { k: 'gitaar', naam: 'Gitaar', munten: 25 }, { k: 'piano', naam: 'Piano', munten: 30 }, { k: 'trompet', naam: 'Trompet', munten: 30 }],
+  gasten: [['haan', 'de haan', 15, 2], ['schaap', 'het schaap', 38, 2], ['varken', 'het varken', 27, 19], ['kikker', 'de kikker', 62, 2], ['koe', 'de koe', 50, 19], ['kat', 'de kat', 85, 2], ['eend', 'de eend', 73, 19], ['ekster', 'Kees de ekster', 91, 24]], // naam, midden en onderkant in procenten
+  perGast: 10,
+  klanken: [['xylofoon', 'Xylofoon', -1], ['gitaar', 'Gitaar', 3], ['piano', 'Piano', 4], ['trompet', 'Trompet', 5]], // laatste = nummer in spullen
+  noten: [523.25, 587.33, 659.25, 783.99, 880, 1046.5], notenNaam: ['do', 're', 'mi', 'sol', 'la', 'hoge do'],
+  tempo: [['Rustig', .3], ['Gewoon', .23], ['Snel', .17]],
+  begin: '83i3c4h2a4j4d4f0', // het liedje van Lisa
+};
 const MUNTWAARDE = [1, 3, 10, 30, 100];
 const VAST = {
   rots:   { tik: 2, geeft: 'steen', naam: 'rots' },
@@ -189,6 +202,7 @@ const st = {
   ond: {}, klussen: null, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
+  sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -241,8 +255,15 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'v e m h s gb bh vj la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'v e m h s gb bh vj sf la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
+const LIED_LEEG = '0'.repeat(16);
+function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
+function leesSf(tekst) {
+  if (!tekst) return { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [SCHUUR.begin, LIED_LEEG, LIED_LEEG] };
+  const x = String(tekst).split('.'), g = i => +x[i] || 0;
+  return { n: Math.min(SCHUUR.delen.length, g(0)), heb: g(1), basis: g(2), klank: SCHUUR.klanken[g(3)] ? g(3) : 0, tempo: SCHUUR.tempo[g(4)] ? g(4) : 1, nr: g(5) % 3, lied: [6, 7, 8].map(i => (/^[0-9a-r]{16}$/.test(x[i] || '') ? x[i] : LIED_LEEG)) };
+}
 function leesVj(tekst) {
   const x = String(tekst || '').split('.'), vis = String(x[5] || '').split('_').map(v => v.split('-').map(n => +n || 0));
   return { basis: tekst && x[0] !== '' && isFinite(+x[0]) ? +x[0] : null, extra: +x[1] || 0, dag: +x[2] || 0, mask: (parseInt(x[3] || '0', 36) || 0) & 0xFFFFF, worp: +x[4] || 0, vis: VIJVER.vissen.map((_, i) => [(vis[i] || [])[0] || 0, (vis[i] || [])[1] || 0]) };
@@ -258,7 +279,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -342,7 +363,7 @@ function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad()
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
-  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut(); tekenVijver();
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut(); tekenVijver(); tekenSchuur();
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -372,6 +393,7 @@ function standaardTip() {
   const maak = st.geb.findIndex((g, i) => kanRepareren(i)); if (maak >= 0) return `Je hebt genoeg hout en steen voor ${lidwoord(GEBOUWEN[maak].naam)}. Tik op het kapotte gebouw.`;
   if (st.bh.beurt) return 'Je hebt een bouwbeurt voor de boomhut. Tik op de boomhut en bouw verder.';
   if (Math.random() < .35) { if (!vjVol() && scheppen() > 0) return 'Je hebt een schep voor de vijver. Wat zou er onder het zand liggen?'; if (kanVissen()) return 'Je hebt een worm. Ga je vissen in de vijver?'; }
+  if (kanSchuur() && Math.random() < .6) return `Je hebt genoeg munten en steen voor ${SCHUUR.delen[st.sf.n].naam} van de oude schuur.`;
   if (kanBouwen() && Math.random() < .5) return `Je kunt verder bouwen aan je boomhut. Je hebt genoeg voor ${BOOMHUT.delen[st.bh.n].naam}.`;
   if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
@@ -1772,6 +1794,156 @@ function haalOp() {
 }
 $('#vijver').addEventListener('click', () => openVijver());
 
+/* ======================================================================
+   HET SCHUURFEEST: schuur opknappen, gasten laten dansen, zelf een deuntje maken
+   ====================================================================== */
+const sfOpen = () => st.sf.n >= SCHUUR.delen.length;
+const kanSchuur = () => { const d = SCHUUR.delen[st.sf.n]; return !!d && st.munten >= d.munten && st.steen >= d.steen; };
+const gasten = () => (sfOpen() ? Math.min(SCHUUR.gasten.length, 1 + Math.max(0, Math.floor((goedTotaal() - st.sf.basis) / SCHUUR.perGast))) : 0);
+const totGast = () => SCHUUR.perGast - (Math.max(0, goedTotaal() - st.sf.basis) % SCHUUR.perGast);
+let band = null, sfDeel = 0, sfWeg = null; // band = de muziek die nu speelt, sfDeel = welke helft je ziet, sfWeg = leeggemaakt liedje
+const klankWeg = {}; // gitaarsnaren, één keer berekend
+function speelNoot(klank, f, t, a) {
+  const uit = (bron, vol, op, duur, naar) => { const g = a.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + op); g.gain.exponentialRampToValueAtTime(.001, t + duur); bron.connect(g).connect(naar || a.destination); bron.start(t); bron.stop(t + duur + .02); };
+  const osc = (type, fr) => { const o = a.createOscillator(); o.type = type; o.frequency.value = fr; return o; };
+  if (klank === 0) { uit(osc('sine', f), .22, .004, .55); uit(osc('sine', f * 4), .06, .002, .14); }
+  else if (klank === 1) { // getokkelde snaar
+    const lang = Math.floor(a.sampleRate * 1.1), fr = f / 2;
+    if (!klankWeg[f]) {
+      const b = a.createBuffer(1, lang, a.sampleRate), d = b.getChannelData(0), p = Math.round(a.sampleRate / fr);
+      for (let i = 0; i < p; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = p; i < lang; i++) d[i] = .497 * (d[i - p] + d[i - p + 1]);
+      klankWeg[f] = b;
+    }
+    const s = a.createBufferSource(); s.buffer = klankWeg[f]; uit(s, .3, .003, 1);
+  } else if (klank === 2) { uit(osc('triangle', f / 2), .22, .005, .9); uit(osc('sine', f), .09, .004, .5); uit(osc('sine', f * 1.5), .025, .004, .25); }
+  else { const l = a.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = f * 2.2; l.connect(a.destination); uit(osc('sawtooth', f / 2), .11, .03, .34, l); uit(osc('sawtooth', f / 2 * 1.004), .08, .04, .34, l); }
+}
+function speelSlag(s, t, a) {
+  if (s & 1) { const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(48, t + .14); g.gain.setValueAtTime(.4, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g).connect(a.destination); o.start(t); o.stop(t + .22); }
+  if (s & 2) {
+    if (!klankWeg.ruis) { const b = a.createBuffer(1, Math.floor(a.sampleRate * .12), a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; klankWeg.ruis = b; }
+    const n = a.createBufferSource(), l = a.createBiquadFilter(), g = a.createGain(); n.buffer = klankWeg.ruis; l.type = 'bandpass'; l.frequency.value = 1500; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .11); n.connect(l).connect(g).connect(a.destination); n.start(t);
+  }
+}
+const tik16 = i => { const w = parseInt(st.sf.lied[st.sf.nr][i], 36); return [w % 7, Math.floor(w / 7)]; };
+function stopBand() {
+  if (!band) return; clearInterval(band.klok); band = null;
+  body.querySelectorAll('.sf-nu').forEach(x => x.classList.remove('sf-nu'));
+  const p = $('.sf-groot'); if (p) p.classList.remove('danst', 'heen');
+  const k = $('#sf-speel'); if (k) k.textContent = 'Start het feest';
+}
+function startBand() {
+  const a = audio(); if (!a) return; stopBand();
+  if (st.sf.lied[st.sf.nr] === LIED_LEEG) { zegSchuur('Dit liedje is nog leeg. Tik eerst op een paar vakjes.'); return; }
+  const mijn = band = { tik: 0, t: a.currentTime + .08 }, plaat = $('.sf-groot');
+  plaat.classList.add('danst'); $('#sf-speel').textContent = 'Stop'; zegSchuur('Luister maar. Je kunt ondertussen noten veranderen.');
+  mijn.klok = setInterval(() => {
+    if (band !== mijn) { clearInterval(mijn.klok); return; }
+    if (oefen.hidden || !plaat.isConnected || document.hidden) { stopBand(); return; }
+    if (mijn.t < a.currentTime - .3) mijn.t = a.currentTime + .05; // even gehaperd: gewoon weer oppakken
+    while (mijn.t < a.currentTime + .15) {
+      // een lege helft slaan we over
+      const lied = st.sf.lied[st.sf.nr], leeg = h => lied.slice(h * 8, h * 8 + 8) === '00000000';
+      if (mijn.tik % 8 === 0 && leeg(mijn.tik / 8) && !leeg(1 - mijn.tik / 8)) mijn.tik = 8 - mijn.tik;
+      const i = mijn.tik, [n, s] = tik16(i);
+      if (n) speelNoot(st.sf.klank, SCHUUR.noten[n - 1], mijn.t, a);
+      if (s) speelSlag(s, mijn.t, a);
+      setTimeout(() => { if (band === mijn) toonTik(i, plaat); }, Math.max(0, (mijn.t - a.currentTime) * 1000));
+      mijn.t += SCHUUR.tempo[st.sf.tempo][1]; mijn.tik = (i + 1) % 16;
+    }
+  }, 40);
+}
+function toonTik(i, plaat) {
+  if (i % 2 === 0) plaat.classList.toggle('heen', i % 4 === 0);
+  body.querySelectorAll('.sf-nu').forEach(x => x.classList.remove('sf-nu'));
+  body.querySelectorAll(`[data-tik="${i}"]`).forEach(x => x.classList.add('sf-nu'));
+  const d = $(`[data-deel="${Math.floor(i / 8)}"]`); if (d) d.classList.add('sf-nu');
+}
+function schuurTekening(groot, nieuw = '') {
+  const f = st.sf, zie = i => heeftBit(f.heb, i);
+  const heel = SCHUUR.delen.slice(0, f.n).map(d => `<img class="sf-deel sf-${d.k} ${d.k === nieuw ? 'sf-nieuw' : ''}" src="assets/sf_heel.webp" alt="">`).join('');
+  const los = (k, l, b, w) => `<img class="sf-los ${k === nieuw ? 'sf-nieuw' : ''}" src="assets/sf_${k}.webp" alt="" style="left:${l}%;top:${b}%;width:${w}%">`;
+  const op = [zie(1) ? los('lampjes', 14, 11, 24) + los('lampjes', 38, 11, 24) + los('lampjes', 62, 11, 24) : '', zie(0) ? los('slinger', 23, 31, 27) + los('slinger', 50, 31, 27) : '', zie(2) ? '<i class="sf-licht"></i>' + los('disco', 45, 1, 10) : ''].join('');
+  const wie = SCHUUR.gasten.slice(0, gasten()).map(([k, naam, x, y], i) => `<${groot ? `button data-gast="${i}" aria-label="${naam}"` : 'span'} class="sf-gast" style="left:${x}%;bottom:${y}%;z-index:${y > 10 ? 2 : 3};--d:${i % 2 ? 1 : -1}"><img src="assets/sf_${k}.webp" alt="" draggable="false"></${groot ? 'button' : 'span'}>`).join('');
+  return `<div class="sf-plaat ${groot ? 'sf-groot' : ''}"><img class="sf-deel" src="assets/sf_kapot.webp" alt="">${heel}${op}${wie}</div>`;
+}
+function tekenSchuur() {
+  const el = $('#schuur'); if (!el) return;
+  const d = SCHUUR.delen[st.sf.n], g = gasten(), alle = SCHUUR.gasten.length;
+  const tekst = d ? (kanSchuur() ? `Maak ${d.naam}` : st.sf.n ? `${st.sf.n} van ${SCHUUR.delen.length} delen klaar` : 'Deze schuur is oud en kapot') : g < alle ? `${g} van ${alle} gasten` : 'Alle gasten zijn er';
+  el.classList.toggle('roept', kanSchuur());
+  el.innerHTML = `${schuurTekening()}<span class="bh-tekst"><span class="plek-naam">${d ? 'De oude schuur' : 'Het schuurfeest'}</span><span class="geb-stand">${tekst}</span></span>`;
+}
+function zegSchuur(t) { const b = $('#sf-bericht'); if (b) b.textContent = t; }
+function openSchuur(nieuw = '', bericht = '') {
+  if (sessie) return;
+  stopBand();
+  const f = st.sf, d = SCHUUR.delen[f.n];
+  openOefen(d ? 'De oude schuur' : 'Het schuurfeest'); $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`;
+  if (d) {
+    body.innerHTML = `<div class="sf-scherm">${schuurTekening(true, nieuw)}<div class="sf-bouw bh-rechts"><h3>Maak ${d.naam}</h3><p class="klein bh-stap">Deel ${f.n + 1} van ${SCHUUR.delen.length}. Is de schuur klaar, dan begint het feest.</p>${eisBalk('munt1', st.munten, d.munten, 'munten')}${eisBalk('steen', st.steen, d.steen, 'steen')}
+      <button class="knop knop-oranje" id="sf-bouw" ${kanSchuur() ? '' : 'disabled'}>Maak</button><p class="klein">Munten verdien je met bestellingen en klussen. Steen krijg je van rotsen.</p></div></div>`;
+    $('#sf-bouw').addEventListener('click', () => {
+      if (!kanSchuur()) return;
+      st.munten -= d.munten; st.steen -= d.steen; f.n++; if (sfOpen()) f.basis = goedTotaal();
+      tekenVoorraad(); bewaarNu(); geluid.kist(); openSchuur(d.k, 'De schuur is klaar. De eerste gast is er al. Start het feest.');
+    });
+    return;
+  }
+  const g = gasten(), uitleg = bericht || (g < SCHUUR.gasten.length ? `Nog ${totGast()} goede antwoorden, dan komt er een nieuwe gast.` : 'Alle gasten zijn er. Start het feest.');
+  body.innerHTML = `<div class="sf-scherm"><div class="sf-boven">${schuurTekening(true, nieuw)}
+      <div class="sf-rij"><button class="knop knop-oranje" id="sf-speel">Start het feest</button><p id="sf-bericht" aria-live="polite">${uitleg}</p></div></div>
+    <h3>Maak je eigen liedje</h3>
+    <p class="klein sf-uitleg">Tik op de vakjes. Boven zijn de hoge noten. De witte rondjes zijn de trom, de witte blokjes zijn de klap.</p>
+    <div class="sf-keus" id="sf-lied"></div>
+    <div class="sf-keus sf-klanken" id="sf-klank"></div>
+    <div class="sf-rooster" id="sf-rooster"></div>
+    <div class="sf-keus" id="sf-onder"></div>
+    <h3>Versier de schuur</h3><div class="bh-spullen">${SCHUUR.spullen.map((x, i) => { const heb = heeftBit(f.heb, i); return `<button class="bh-ding ${heb ? 'heb aan' : ''}" data-koop="${i}" ${!heb && st.munten >= x.munten ? '' : 'disabled'}><img src="assets/${x.k === 'gitaar' ? 'bh_gitaar' : 'sf_' + x.k}.webp" alt=""><b>${x.naam}</b>${heb ? '<span>Van jou</span>' : `<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${x.munten}</span>`}</button>`; }).join('')}</div></div>`;
+  tekenLied();
+  $('#sf-speel').addEventListener('click', () => { if (band) { stopBand(); zegSchuur(uitleg); } else startBand(); });
+  body.querySelectorAll('[data-gast]').forEach(x => x.addEventListener('click', () => { x.classList.remove('draait'); void x.offsetWidth; x.classList.add('draait'); const a = audio(); if (a) speelNoot(st.sf.klank, SCHUUR.noten[+x.dataset.gast % 6], a.currentTime + .01, a); }));
+  body.querySelectorAll('[data-koop]').forEach(x => x.addEventListener('click', () => {
+    const i = +x.dataset.koop, y = SCHUUR.spullen[i]; if (heeftBit(f.heb, i) || st.munten < y.munten) return;
+    st.munten -= y.munten; f.heb |= 1 << i; const kl = SCHUUR.klanken.findIndex(q => q[2] === i); if (kl > 0) f.klank = kl;
+    tekenVoorraad(); bewaarNu(); geluid.munt(); openSchuur(y.k, kl > 0 ? `De ${y.naam.toLowerCase()} is van jou. Start het feest en luister.` : 'Dat staat mooi.');
+  }));
+}
+/* de muziekhoek: 8 tikken per helft, 6 noten en 2 soorten slagwerk */
+function tekenLied() {
+  const f = st.sf, keus = (attr, i, tekst, aan) => `<button class="sf-knop" data-${attr}="${i}" aria-pressed="${aan}">${tekst}</button>`;
+  $('#sf-lied').innerHTML = [0, 1, 2].map(i => keus('lied', i, `Liedje ${i + 1}`, f.nr === i)).join('');
+  $('#sf-klank').innerHTML = SCHUUR.klanken.map(([k, naam, i], j) => (i < 0 || heeftBit(f.heb, i) ? `<button class="sf-knop" data-klank="${j}" aria-pressed="${f.klank === j}"><img src="assets/${k === 'gitaar' ? 'bh_gitaar' : 'sf_' + k}.webp" alt="">${naam}</button>` : '')).join('');
+  const rijen = [6, 5, 4, 3, 2, 1, 't', 'k'];
+  $('#sf-rooster').innerHTML = rijen.map(r => Array.from({ length: 8 }, (_, j) => {
+    const i = sfDeel * 8 + j, [n, s] = tik16(i), aan = r === 't' ? s & 1 : r === 'k' ? s & 2 : n === r;
+    const naam = r === 't' ? 'trom' : r === 'k' ? 'klap' : SCHUUR.notenNaam[r - 1];
+    return `<button class="sf-vak sf-r${r} ${j === 4 ? 'sf-half' : ''}" data-tik="${i}" data-rij="${r}" aria-pressed="${!!aan}" aria-label="${naam}, tik ${i + 1}"></button>`;
+  }).join('')).join('') ;
+  const leeg = f.lied[f.nr] === LIED_LEEG, terug = leeg && sfWeg && sfWeg[0] === SID + f.nr;
+  $('#sf-onder').innerHTML = keus('deel', 0, 'Deel 1', sfDeel === 0) + keus('deel', 1, 'Deel 2', sfDeel === 1) + '<i class="sf-gat"></i>' + SCHUUR.tempo.map((x, i) => keus('tempo', i, x[0], f.tempo === i)).join('') + `<i class="sf-gat"></i><button class="sf-knop" id="sf-leeg" ${leeg && !terug ? 'disabled' : ''}>${terug ? 'Zet terug' : 'Maak leeg'}</button>`;
+}
+body.addEventListener('click', e => {
+  const x = e.target.closest('.sf-vak, .sf-knop'); if (!x || !sfOpen() || !$('#sf-rooster')) return;
+  const f = st.sf, d = x.dataset, a = audio();
+  if (d.rij) {
+    const i = +d.tik; let [n, s] = tik16(i);
+    if (d.rij === 't') s ^= 1; else if (d.rij === 'k') s ^= 2; else n = n === +d.rij ? 0 : +d.rij;
+    const l = [...f.lied[f.nr]]; l[i] = (n + 7 * s).toString(36); f.lied[f.nr] = l.join('');
+    if (a && !band) { if (d.rij === 't' ? s & 1 : d.rij === 'k' ? s & 2 : 0) speelSlag(d.rij === 't' ? 1 : 2, a.currentTime + .01, a); else if (+d.rij && n) speelNoot(f.klank, SCHUUR.noten[n - 1], a.currentTime + .01, a); }
+    body.querySelectorAll(`[data-tik="${i}"]`).forEach(v => { const q = v.dataset.rij; v.setAttribute('aria-pressed', String(!!(q === 't' ? s & 1 : q === 'k' ? s & 2 : n === +q))); });
+    const k = $('#sf-leeg'); k.disabled = f.lied[f.nr] === LIED_LEEG; k.textContent = 'Maak leeg'; bewaarNu(); return;
+  }
+  if (d.lied) { f.nr = +d.lied; sfDeel = 0; if (band) { if (f.lied[f.nr] === LIED_LEEG) stopBand(); else band.tik = 0; } }
+  else if (d.klank) { f.klank = +d.klank; if (a && !band) [0, 2, 3].forEach((n, i) => speelNoot(f.klank, SCHUUR.noten[n], a.currentTime + .02 + i * .16, a)); }
+  else if (d.tempo) f.tempo = +d.tempo;
+  else if (d.deel) sfDeel = +d.deel;
+  else if (x.id === 'sf-leeg') { const nu = f.lied[f.nr]; if (nu === LIED_LEEG) { f.lied[f.nr] = sfWeg[1]; sfWeg = null; } else { sfWeg = [SID + f.nr, nu]; f.lied[f.nr] = LIED_LEEG; stopBand(); } }
+  bewaarNu(); const w = Object.keys(d)[0], sel = x.id ? '#' + x.id : `.sf-knop[data-${w}="${d[w]}"]`; tekenLied(); const h = $(sel); if (h) h.focus({ preventScroll: true });
+});
+$('#schuur').addEventListener('click', () => openSchuur());
+
 ['hout', 'steen'].forEach(x => $('#pil-' + x).addEventListener('click', () => {
   if (sessie) return;
   const i = st.geb.findIndex(g => !g.heel);
@@ -1946,7 +2118,7 @@ function toonOuders(id) {
   const shows = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));
   const lhStr = s.lh || (SPELERS[id].leeshulp ? '111' : '000');
   const dagenTot = TOETS_DAG - nu;
-  const plan = bouwPlanning(leesBh(s.bh)), vjS = leesVj(s.vj);
+  const plan = bouwPlanning(leesBh(s.bh)), vjS = leesVj(s.vj), sfS = leesSf(s.sf);
   const kopieen = leesKopieen(id).reverse();
   body.innerHTML = `<div class="ouders">
     <div class="ouder-tabs">${Object.entries(SPELERS).map(([sid, p]) => `<button class="knop knop-klein ${sid === id ? 'knop-oranje' : 'knop-licht'}" data-tab="${sid}">${p.naam} <span class="klein">groep ${p.groep}</span></button>`).join('')}</div>
@@ -1964,6 +2136,10 @@ function toonOuders(id) {
     <section><h3>De vijver</h3>
       <p><b>${vjStukken(vjS)} van de ${VIJVER.schat.length}</b> stukken gegraven, <b>${vjS.vis.filter(v => v[0]).length} van de ${VIJVER.vissen.length}</b> vissoorten gevangen, ${vjS.vis.reduce((a, v) => a + v[0], 0)} vissen in totaal.</p>
       <p>Elke dag na de eerste klus krijgt ${SPELERS[id].naam} een extra schep en worm. Ook elke ${VIJVER.per} goede antwoorden geven een schep en een worm. Is de vijver af, dan gaat het vissen gewoon door.</p>
+    </section>
+    <section><h3>Het schuurfeest</h3>
+      <p>${sfS.n < SCHUUR.delen.length ? `<b>${sfS.n} van de ${SCHUUR.delen.length}</b> delen van de schuur zijn opgeknapt. Dat kost munten en steen.` : `De schuur is open. ${SPELERS[id].naam} heeft <b>${SCHUUR.spullen.filter((_, i) => heeftBit(sfS.heb, i)).length} van de ${SCHUUR.spullen.length}</b> spullen en ${sfS.lied.filter(l => l !== LIED_LEEG).length} van de 3 liedjes gevuld.`}</p>
+      <p>Is de schuur open, dan komt er bij elke ${SCHUUR.perGast} goede antwoorden een nieuwe gast dansen, tot alle ${SCHUUR.gasten.length} er zijn.</p>
     </section>
     <section><h3>Onderdelen en niveau</h3>
       ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}
@@ -2165,7 +2341,7 @@ function eindeKlus() {
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/${alles ? 'kist' : PLEK[sessie.ond].img}.webp" alt="">
     <h3>${alles ? 'Alle klussen klaar!' : 'Klus klaar!'}</h3>
     <p>Je verdiende <b>${sessie.energie} energie</b>.${alles ? '' : ` Nog ${kb.lijst.length - kb.klaar.length} ${kb.lijst.length - kb.klaar.length === 1 ? 'klus' : 'klussen'} te gaan.`}</p>
-    ${beurt ? '<p>Je hebt een <b>bouwbeurt</b> verdiend voor je boomhut.</p>' : ''}${vjBeurt ? '<p>Voor de vijver krijg je een extra <b>schep</b> en <b>worm</b>.</p>' : ''}${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
+    ${beurt ? '<p>Je hebt een <b>bouwbeurt</b> verdiend voor je boomhut.</p>' : ''}${vjBeurt ? '<p>Voor de vijver krijg je een extra <b>schep</b> en <b>worm</b>.</p>' : ''}${sfOpen() && gasten() < SCHUUR.gasten.length ? `<p>Nog ${totGast()} goede antwoorden, dan komt er een nieuwe gast op het schuurfeest.</p>` : ''}${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
     <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}${st.bh.beurt ? '<button class="knop knop-licht" id="naar-hut">Bouw aan de boomhut</button>' : '<button class="knop knop-licht" id="naar-vijver">Naar de vijver</button>'}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#oefen-status').innerHTML = '';
   const hut = $('#naar-hut'); if (hut) hut.addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); openBoomhut(); });
@@ -2187,7 +2363,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -2239,7 +2415,7 @@ function start() {
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
-  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
+  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, schuur: Object.assign({ gasten: gasten(), speelt: !!band }, st.sf), vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });

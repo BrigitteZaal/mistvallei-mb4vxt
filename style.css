@@ -643,3 +643,39 @@ button.pil { cursor: pointer; }
 .vj-vangst img { width: 150px; } .vj-vangst b { font-family: var(--kop); font-size: 1.2rem; } .vj-vangst .knop { margin-top: 6px; }
 @media (max-width: 560px) { .vj-boek { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vj-links { padding: 6px; } .vj-vangst { padding: 8px; } .vj-vangst img { width: 96px; } }
 @media (prefers-reduced-motion: reduce) { .vj-zwem, .vj-dobber, .vj-dobber.beet, .vj-vak.net { animation: none; } }
+
+/* ---------- schuurfeest ---------- */
+.sf-plaat { position: relative; aspect-ratio: 1000 / 562; width: 100%; overflow: hidden; border-radius: 12px; }
+.bh-kaart .sf-plaat { width: 128px; flex: none; border-radius: 8px; }
+.sf-deel { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sf-dak { clip-path: inset(0 0 68.5% 0); } .sf-wand { clip-path: inset(31.4% 0 27.2% 0); } .sf-vloer { clip-path: inset(72.7% 0 0 0); }
+.sf-los { position: absolute; height: auto; pointer-events: none; }
+.sf-gast { position: absolute; width: 13.5%; height: 40%; padding: 0; margin: 0; border: 0; background: none; transform: translateX(-50%); display: flex; align-items: flex-end; justify-content: center; }
+.sf-gast img { max-width: 100%; max-height: 100%; object-fit: contain; object-position: 50% 100%; transform-origin: 50% 100%; transition: transform .16s ease-out; }
+button.sf-gast { cursor: pointer; } button.sf-gast:focus-visible { outline: 3px solid #fff; border-radius: 10px; }
+.sf-groot.danst .sf-gast img { transform: rotate(calc(var(--d) * -8deg)) translateY(0); }
+.sf-groot.danst.heen .sf-gast img { transform: rotate(calc(var(--d) * 8deg)) translateY(-9%); }
+.sf-gast.draait { animation: sf-draai .7s ease; } @keyframes sf-draai { 50% { transform: translateX(-50%) translateY(-16%) scaleX(-1); } }
+.sf-nieuw { animation: sf-nieuw .9s ease; } @keyframes sf-nieuw { from { opacity: 0; filter: brightness(1.8); } }
+.sf-licht { position: absolute; inset: 0; pointer-events: none; opacity: .5; background: radial-gradient(ellipse 9% 7% at 22% 84%, #ff8ad0, transparent), radial-gradient(ellipse 9% 7% at 48% 78%, #8fd3ff, transparent), radial-gradient(ellipse 9% 7% at 76% 87%, #c9ff8a, transparent), radial-gradient(ellipse 6% 9% at 34% 55%, #ffe27a, transparent), radial-gradient(ellipse 6% 9% at 66% 52%, #d3a3ff, transparent); }
+.danst .sf-licht { animation: sf-licht 5s ease-in-out infinite alternate; } @keyframes sf-licht { from { transform: translateX(-7%); } to { transform: translateX(7%); } }
+.sf-scherm h3 { font-family: var(--kop); font-size: 1.2rem; margin: 16px 0 8px; color: var(--groen-knop); }
+.sf-scherm > .sf-groot { max-width: 560px; margin: 0 auto; } .sf-bouw { max-width: 560px; margin: 12px auto 0; } .sf-bouw h3 { margin: 0 0 4px; color: inherit; }
+.sf-boven .sf-groot { max-width: 480px; margin: 0 auto; }
+.sf-rij { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; } .sf-rij .knop { flex: none; } .sf-rij p { margin: 0; font-weight: 700; line-height: 1.3; max-width: 300px; }
+.sf-keus { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px auto; }
+.sf-knop { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 12px; background: #fff; border: 2px solid #e5cf9a; border-radius: 12px; font-family: var(--kop); font-weight: 800; font-size: .98rem; color: var(--inkt); cursor: pointer; }
+.sf-knop img { width: 34px; height: 30px; object-fit: contain; } .sf-knop[aria-pressed="true"] { background: #e6f4d8; border-color: #58a83c; } .sf-knop.sf-nu { box-shadow: 0 0 0 3px #ffd23f; } .sf-knop:disabled { opacity: .5; cursor: default; }
+.sf-gat { width: 6px; }
+.sf-rooster { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; max-width: 480px; margin: 0 auto; padding: 8px; background: #4d2c14; border-radius: 14px; touch-action: manipulation; }
+.sf-vak { height: 38px; padding: 0; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--k) 24%, #7a5232); cursor: pointer; }
+.sf-half { margin-left: 4px; }
+.sf-vak[aria-pressed="true"] { background: var(--k); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .18), inset 0 0 0 2px rgba(255, 255, 255, .55); } .sf-vak.sf-nu { filter: brightness(1.3); }
+.sf-vak:focus-visible, .sf-knop:focus-visible { outline: 3px solid #2f7fd8; outline-offset: 2px; }
+.sf-r1 { --k: #f2392c; } .sf-r2 { --k: #ff8a1f; } .sf-r3 { --k: #ffd23f; } .sf-r4 { --k: #55b53f; } .sf-r5 { --k: #3d9bf0; } .sf-r6 { --k: #a866dd; } .sf-rt, .sf-rk { --k: #fff3d6; margin-top: 6px; border-radius: 50%; } .sf-rk { margin-top: 0; border-radius: 4px; }
+@media (max-width: 560px) { .sf-rij { gap: 10px; } .sf-rij p { font-size: .95rem; } .sf-knop { padding: 5px 9px; font-size: .92rem; } .sf-gat { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sf-groot.danst .sf-gast img, .sf-groot.danst.heen .sf-gast img { transform: none; } .sf-gast.draait, .sf-nieuw, .danst .sf-licht { animation: none; } }
+
+.sf-uitleg { text-align: center; margin: 0 0 8px; }
+.bh-ding.heb:disabled > img { opacity: 1; }
+@media (min-height: 720px) { .sf-boven { position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: 8px 18px 10px; background: #fff8e6; border-bottom: 2px solid #e5cf9a; } }
