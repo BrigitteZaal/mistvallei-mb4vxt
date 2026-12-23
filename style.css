@@ -606,3 +606,40 @@ button.pil { cursor: pointer; }
 .bh-planning { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .bh-planning li { display: flex; flex-direction: column; padding: 6px 10px; background: #f6efdf; border-radius: 8px; font-size: .92rem; line-height: 1.3; }
 .bh-planning li.vandaag { outline: 2px solid var(--oranje); }
+
+/* ---------- vijver ---------- */
+.vj-plaat { position: relative; aspect-ratio: 900 / 559; width: 100%; }
+.vj-water { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bh-kaart .vj-plaat { width: 128px; flex: none; }
+.vj-rooster, .vj-diep { position: absolute; left: 5%; top: 11.45%; width: 90.33%; height: 78.35%; }
+.vj-rooster { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); }
+.vj-diep { pointer-events: none; }
+.vj-vak { display: block; padding: 0; margin: 0; border: 0; border-radius: 0; background: url(assets/vj_zand.webp) no-repeat; background-size: 500% 400%; }
+.vj-links .vj-vak { cursor: pointer; box-shadow: inset 0 0 0 1px rgba(110, 70, 30, .22); }
+.vj-links .vj-vak:not(.weg):hover { filter: brightness(1.1); }
+.vj-vak.weg { background: none; box-shadow: none; }
+.vj-vak.net { animation: vj-net .7s ease; }
+@keyframes vj-net { 0% { background: rgba(255, 255, 255, .85); } 100% { background: transparent; } }
+.vj-vak:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.vj-zwem { position: absolute; width: 14%; opacity: .92; animation: vj-zwem 6s ease-in-out infinite alternate; }
+@keyframes vj-zwem { from { transform: translateX(9%); } to { transform: translateX(-14%) translateY(8%); } }
+.vj-dier { position: absolute; pointer-events: none; } .vj-lelie { width: 11%; left: 72%; top: 20%; } .vj-eend { width: 15%; left: 41%; top: 13%; } .vj-kikker { width: 9%; left: 87%; top: 70%; }
+.vj-links { position: relative; background: #9fce62; border: 2px solid #e5cf9a; border-radius: 16px; padding: 10px; max-width: 620px; margin: 0 auto; }
+.vj-dobber { position: absolute; width: 7%; transform: translate(-50%, -60%); animation: vj-drijf 1.6s ease-in-out infinite alternate; }
+@keyframes vj-drijf { from { margin-top: -3px; } to { margin-top: 4px; } }
+.vj-dobber.beet { animation: vj-beet .28s ease-in-out infinite alternate; border-radius: 50%; box-shadow: 0 0 0 8px rgba(255, 255, 255, .75), 0 0 0 16px rgba(255, 255, 255, .35); }
+@keyframes vj-beet { from { margin-top: 0; } to { margin-top: 14px; } }
+.vj-bericht { margin: 10px 0; text-align: center; font-weight: 700; font-size: 1.08rem; line-height: 1.4; min-height: 1.4em; }
+.vj-rij { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; }
+.vj-teller { display: inline-flex; align-items: center; gap: 6px; font-family: var(--kop); font-weight: 800; font-size: 1.3rem; } .vj-teller img { width: 40px; height: 40px; object-fit: contain; }
+.vj-tip { text-align: center; margin: 8px 0 0; }
+.vj-scherm h3 { font-family: var(--kop); font-size: 1.2rem; margin: 18px 0 6px; color: var(--groen-knop); }
+.vj-boek { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.vj-soort { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: #fff; border: 2px solid #e5cf9a; border-radius: 12px; text-align: center; font-size: .82rem; line-height: 1.25; }
+.vj-soort img { width: 88px; height: 48px; object-fit: contain; } .vj-soort b { font-family: var(--kop); font-size: 1rem; }
+.vj-soort.dicht img { filter: brightness(0); opacity: .22; } .vj-soort.dicht span { color: var(--inkt-zacht); }
+.vj-vondsten { display: flex; flex-wrap: wrap; gap: 12px; } .vj-vondsten img { width: 60px; height: 60px; object-fit: contain; }
+.vj-vangst { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(300px, 88%); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; text-align: center; background: #fff8e6; border: 3px solid #4d2c14; border-radius: 16px; line-height: 1.3; }
+.vj-vangst img { width: 150px; } .vj-vangst b { font-family: var(--kop); font-size: 1.2rem; } .vj-vangst .knop { margin-top: 6px; }
+@media (max-width: 560px) { .vj-boek { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vj-links { padding: 6px; } .vj-vangst { padding: 8px; } .vj-vangst img { width: 96px; } }
+@media (prefers-reduced-motion: reduce) { .vj-zwem, .vj-dobber, .vj-dobber.beet, .vj-vak.net { animation: none; } }

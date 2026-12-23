@@ -62,6 +62,20 @@ const BOOMHUT = {
   lagen: ['boom', 'band', 'hangmat', 'vogelhuis', 'vloer', 'wand', 'vlag', 'dak', 'gitaar', 'kijker', 'lantaarn', 'ladder'],
   plek: {"vloer": [12.15, 42.7, 62.5], "wand": [25.13, 28.84, 35.58], "dak": [16.0, 12.2, 53.85], "ladder": [31.57, 52.85, 15.58], "vlag": [41.09, 0.71, 10.0], "lantaarn": [19.36, 28.23, 5.96], "kijker": [60.52, 43.51, 12.5], "gitaar": [15.32, 40.44, 8.46], "hangmat": [6.35, 57.15, 24.04], "band": [73.08, 53.38, 14.42], "vogelhuis": [5.77, 80.47, 16.35], "boom": [0.96, 16.23, 98.08]}, // links, boven, breedte in procenten
 };
+/* De vijver: elke 5 goede antwoorden geven een schep en een worm. Volgorde van SCHAT en VISSEN nooit veranderen (staat zo in de opslag). */
+const VIJVER = {
+  per: 5, start: 3, vissenVanaf: 4,
+  schat: [['munten', 5], ['hout', 2], ['laars'], ['energie', 3], ['steen', 2], ['munten', 3], ['steen', 2], ['dino'], ['munten', 5], ['hout', 2],
+    ['energie', 3], ['fles', 10], ['munten', 8], ['hout', 2], ['energie', 3], ['steen', 2], ['munten', 5], ['hout', 2], ['beker', 15], ['munten', 10]],
+  vondst: { laars: 'Een oude laars. Daar zit een gat in.', dino: 'Botten van een dinosaurus. Wat een vondst.', fles: 'Flessenpost. In de brief staat: voor de vinder 10 munten.', beker: 'Een gouden beker. Lisa geeft je er 15 munten bij.' },
+  // kans = hoe vaak hij bijt, cm = kleinste en grootste
+  vissen: [
+    { k: 'stekel', naam: 'stekelbaars', kans: 22, cm: [4, 8], munten: 2 }, { k: 'voorn', naam: 'voorn', kans: 21, cm: [12, 30], munten: 3 },
+    { k: 'baars', naam: 'baars', kans: 16, cm: [15, 40], munten: 4 }, { k: 'brasem', naam: 'brasem', kans: 13, cm: [25, 60], munten: 5 },
+    { k: 'karper', naam: 'karper', kans: 10, cm: [35, 90], munten: 6 }, { k: 'paling', naam: 'paling', kans: 8, cm: [40, 90], munten: 6 },
+    { k: 'snoek', naam: 'snoek', kans: 7, cm: [45, 120], munten: 8 }, { k: 'goud', naam: 'gouden vis', kans: 3, cm: [20, 50], munten: 15 },
+  ],
+};
 const MUNTWAARDE = [1, 3, 10, 30, 100];
 const VAST = {
   rots:   { tik: 2, geeft: 'steen', naam: 'rots' },
@@ -175,6 +189,7 @@ const st = {
   ond: {}, klussen: null, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
+  vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
 const TAAL_KEYS = Object.keys(window.MV_TAAL || {});
@@ -226,8 +241,12 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'v e m h s gb bh la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'v e m h s gb bh vj la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
+function leesVj(tekst) {
+  const x = String(tekst || '').split('.'), vis = String(x[5] || '').split('_').map(v => v.split('-').map(n => +n || 0));
+  return { basis: tekst && x[0] !== '' && isFinite(+x[0]) ? +x[0] : null, extra: +x[1] || 0, dag: +x[2] || 0, mask: (parseInt(x[3] || '0', 36) || 0) & 0xFFFFF, worp: +x[4] || 0, vis: VIJVER.vissen.map((_, i) => [(vis[i] || [])[0] || 0, (vis[i] || [])[1] || 0]) };
+}
 function leesBh(tekst) {
   const [n, dak, vlag, heb, aan, beurt, dag] = String(tekst || '').split('.').map(x => +x || 0);
   return { n: Math.min(BOOMHUT.delen.length, n || 0), dak: BOOMHUT.kleuren[dak] ? dak : 0, vlag: BOOMHUT.kleuren[vlag] ? vlag : 0, heb: heb || 0, aan: aan || 0, beurt: beurt || 0, dag: dag || 0 };
@@ -239,7 +258,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -323,7 +342,7 @@ function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad()
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
-  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut();
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut(); tekenVijver();
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -352,6 +371,7 @@ function standaardTip() {
   const af = st.geb.findIndex(gebKlaar); if (af >= 0) return `${eersteHoofd(GEBOUWEN[af].recepten[st.geb[af].p].naam)} klaar! Tik op ${lidwoord(GEBOUWEN[af].naam)} om te verkopen.`;
   const maak = st.geb.findIndex((g, i) => kanRepareren(i)); if (maak >= 0) return `Je hebt genoeg hout en steen voor ${lidwoord(GEBOUWEN[maak].naam)}. Tik op het kapotte gebouw.`;
   if (st.bh.beurt) return 'Je hebt een bouwbeurt voor de boomhut. Tik op de boomhut en bouw verder.';
+  if (Math.random() < .35) { if (!vjVol() && scheppen() > 0) return 'Je hebt een schep voor de vijver. Wat zou er onder het zand liggen?'; if (kanVissen()) return 'Je hebt een worm. Ga je vissen in de vijver?'; }
   if (kanBouwen() && Math.random() < .5) return `Je kunt verder bouwen aan je boomhut. Je hebt genoeg voor ${BOOMHUT.delen[st.bh.n].naam}.`;
   if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
@@ -1648,7 +1668,109 @@ function openBoomhut(nieuw = '') {
   }); } });
 }
 $('#boomhut').addEventListener('click', () => openBoomhut());
-$('#bouw-regel').addEventListener('click', () => openBoomhut());
+$('#bouw-regel').addEventListener('click', () => (bhOver(st.bh) ? openBoomhut() : openVijver()));
+
+/* ======================================================================
+   DE VIJVER: uitgraven, schatten vinden en vissen vangen
+   ====================================================================== */
+const vjStukken = v => VIJVER.schat.filter((_, i) => heeftBit(v.mask, i)).length;
+const vjVol = () => vjStukken(st.vj) >= VIJVER.schat.length;
+const vjVerdiend = () => Math.max(0, Math.floor((goedTotaal() - st.vj.basis) / VIJVER.per)) + st.vj.extra;
+const scheppen = () => Math.max(0, vjVerdiend() - vjStukken(st.vj));
+const wormen = () => Math.max(0, vjVerdiend() - st.vj.worp);
+const kanVissen = () => vjStukken(st.vj) >= VIJVER.vissenVanaf && wormen() > 0;
+let hengel = '', hengelNr = 0; // '' = geen hengel uit, 'wacht' = dobber drijft, 'beet' = nu ophalen
+function geefVijverbeurt() {
+  const kb = st.klussen, v = st.vj;
+  if (!kb || kb.dag !== vandaag() || !kb.klaar.length || v.dag === dagNr()) return false;
+  v.extra++; v.dag = dagNr(); return true;
+}
+function vijverTekening(groot) {
+  const v = st.vj, open = VIJVER.schat.map((_, i) => i).filter(i => heeftBit(v.mask, i)), vol = vjVol();
+  const vakjes = VIJVER.schat.map((_, i) => {
+    const k = i % 5, r = Math.floor(i / 5), weg = heeftBit(v.mask, i);
+    const stijl = `background-position:${k * 25}% ${r * 100 / 3}%`;
+    return groot ? `<button class="vj-vak ${weg ? 'weg' : ''}" data-vak="${i}" style="${stijl}" aria-label="${weg ? 'water' : 'zand'} ${i + 1}"></button>` : `<i class="vj-vak ${weg ? 'weg' : ''}" style="${stijl}"></i>`;
+  }).join('');
+  const diep = open.filter(i => ![0, 4, 15, 19].includes(i)), zwem = diep.length ? VIJVER.vissen.map((x, i) => {
+    if (!v.vis[i][0]) return '';
+    const p = diep[(i * 7 + 2) % diep.length];
+    return `<img class="vj-zwem" src="assets/vis_${x.k}.webp" alt="" style="left:${(p % 5) * 20 + 3}%;top:${Math.floor(p / 5) * 25 + 5}%;animation-delay:-${i * 1.3}s">`;
+  }).join('') : '';
+  const dieren = vol ? '<img class="vj-dier vj-lelie" src="assets/vj_lelie.webp" alt=""><img class="vj-dier vj-eend" src="assets/vj_eend.webp" alt=""><img class="vj-dier vj-kikker" src="assets/vj_kikker.webp" alt="">' : '';
+  return `<div class="vj-plaat"><img class="vj-water" src="assets/vj_vijver.webp" alt=""><div class="vj-rooster">${vakjes}</div><div class="vj-diep">${zwem}</div>${dieren}</div>`;
+}
+function tekenVijver() {
+  const el = $('#vijver'); if (!el) return;
+  const s = scheppen(), w = wormen(), n = vjStukken(st.vj), tel = (a, een, meer) => `${a} ${a === 1 ? een : meer}`;
+  const tekst = !vjVol() && s ? `Je hebt ${tel(s, 'schep', 'scheppen')}` : kanVissen() ? `Je hebt ${tel(w, 'worm', 'wormen')}` : vjVol() ? 'De vijver is af' : `${n} van ${VIJVER.schat.length} gegraven`;
+  el.classList.toggle('roept', (!vjVol() && s > 0) || kanVissen());
+  el.innerHTML = `${vijverTekening()}<span class="bh-tekst"><span class="plek-naam">De vijver</span><span class="geb-stand">${tekst}</span></span>`;
+}
+function openVijver(bericht = '', kaart = '') {
+  if (sessie) return;
+  hengel = ''; hengelNr++;
+  const v = st.vj, s = scheppen(), w = wormen(), n = vjStukken(v), vol = vjVol(), nog = VIJVER.per - ((((goedTotaal() - v.basis) % VIJVER.per) + VIJVER.per) % VIJVER.per);
+  openOefen('De vijver'); $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`;
+  const mag = n >= VIJVER.vissenVanaf;
+  const uitleg = bericht || (!vol && s ? 'Tik op het zand om te graven.' : mag && w ? 'Gooi je hengel uit en wacht tot de dobber onder gaat.' : `Nog ${nog} goede antwoorden, dan krijg je ${vol ? 'een worm' : 'een schep en een worm'}.`);
+  const vondst = VIJVER.schat.map(([k], i) => (VIJVER.vondst[k] && heeftBit(v.mask, i) ? `<img src="assets/vj_${k}.webp" alt="${k}" title="${VIJVER.vondst[k]}">` : '')).join('');
+  body.innerHTML = `<div class="vj-scherm"><div class="vj-links">${vijverTekening(true)}${kaart}</div>
+    <p class="vj-bericht" id="vj-bericht" aria-live="polite">${uitleg}</p>
+    <div class="vj-rij">${vol ? '' : `<span class="vj-teller"><img src="assets/vj_schep.webp" alt="scheppen"><b>${s}</b></span>`}<span class="vj-teller"><img src="assets/vj_worm.webp" alt="wormen"><b>${w}</b></span>
+      <button class="knop knop-oranje" id="vj-gooi" ${mag && w ? '' : 'disabled'}>Gooi je hengel uit</button>${(vol || !s) && !(mag && w) ? '<button class="knop knop-groen" id="vj-oefen">Naar de klussen</button>' : ''}</div>
+    ${mag ? '' : `<p class="klein vj-tip">Nog ${VIJVER.vissenVanaf - n} ${VIJVER.vissenVanaf - n === 1 ? 'stuk' : 'stukken'} graven, dan kun je vissen.</p>`}
+    <h3>Vissenboek</h3><div class="vj-boek">${VIJVER.vissen.map((x, i) => { const [a, cm] = v.vis[i]; return `<div class="vj-soort ${a ? '' : 'dicht'}"><img src="assets/vis_${x.k}.webp" alt=""><b>${a ? x.naam[0].toUpperCase() + x.naam.slice(1) : '?'}</b><span>${a ? `${a} keer, grootste ${cm} cm` : 'Nog niet gevangen'}</span></div>`; }).join('')}</div>
+    ${vondst ? `<h3>Gevonden in het zand</h3><div class="vj-vondsten">${vondst}</div>` : ''}</div>`;
+  const plaat = $('.vj-links .vj-plaat'), knop = $('#vj-gooi');
+  knop.addEventListener('click', () => (hengel ? haalOp() : gooiHengel()));
+  plaat.addEventListener('click', e => {
+    if (hengel) return haalOp();
+    const x = e.target.closest('[data-vak]'); if (!x) return;
+    const i = +x.dataset.vak;
+    if (heeftBit(v.mask, i)) { if (kanVissen()) gooiHengel(i); return; }
+    if (scheppen() > 0) graaf(i); else zegVijver(`Je scheppen zijn op. Nog ${nog} goede antwoorden, dan krijg je er weer een.`);
+  });
+  const o = $('#vj-oefen'); if (o) o.addEventListener('click', () => { sluitOefen(); $('.klus-kaart').scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+  const z = $('#vj-terug'); if (z) { z.addEventListener('click', () => openVijver()); z.focus(); }
+}
+function zegVijver(t) { const b = $('#vj-bericht'); if (b) b.textContent = t; }
+function graaf(i) {
+  if (heeftBit(st.vj.mask, i) || scheppen() < 1) return;
+  const [k, a] = VIJVER.schat[i]; let t;
+  st.vj.mask |= 1 << i;
+  if (VIJVER.vondst[k]) { t = VIJVER.vondst[k]; st.munten += a || 0; } else { st[k] += a; t = `Je vindt ${a} ${k}.`; }
+  const n = vjStukken(st.vj);
+  if (n === VIJVER.vissenVanaf) t += ' Er is nu genoeg water om te vissen.';
+  if (vjVol()) t += ' De vijver is af. Er komen meteen eenden en een kikker wonen.';
+  tekenVoorraad(); bewaarNu(); toon(140, .14, 'triangle', .2, .6); if (vjVol() || VIJVER.vondst[k]) geluid.kist(); else geluid.plop();
+  openVijver(t); const vak = $(`[data-vak="${i}"]`); if (vak) vak.classList.add('net');
+}
+function gooiHengel(i = -1) {
+  if (hengel || !kanVissen()) return;
+  const open = VIJVER.schat.map((_, j) => j).filter(j => heeftBit(st.vj.mask, j)), p = i >= 0 ? i : kies(open), nr = ++hengelNr;
+  const d = document.createElement('img'); d.className = 'vj-dobber'; d.src = 'assets/vj_dobber.webp'; d.alt = 'dobber'; d.draggable = false;
+  d.style.left = `${(p % 5) * 20 + 10}%`; d.style.top = `${Math.floor(p / 5) * 25 + 12.5}%`; $('.vj-links .vj-diep').appendChild(d);
+  const oud = $('.vj-vangst'); if (oud) oud.remove();
+  hengel = 'wacht'; $('#vj-gooi').textContent = 'Haal op'; zegVijver('Stil zijn. Wacht tot de dobber onder gaat.'); geluid.plop();
+  const nog = () => nr === hengelNr && !oefen.hidden && d.isConnected;
+  setTimeout(() => {
+    if (!nog()) return;
+    hengel = 'beet'; d.classList.add('beet'); zegVijver('Beet. Haal nu op.'); toon(520, .1, 'sine', .22, .5); toon(420, .14, 'sine', .22, .5, .14);
+    setTimeout(() => { if (nog() && hengel === 'beet') openVijver('De vis is weg. Je worm heb je nog, dus probeer het nog een keer.'); }, 3500);
+  }, 1500 + Math.random() * 3500);
+}
+function haalOp() {
+  if (hengel === 'wacht') { zegVijver('Nog even wachten. De dobber moet eerst onder gaan.'); return; }
+  if (hengel !== 'beet') return;
+  let g = Math.random() * VIJVER.vissen.reduce((a, x) => a + x.kans, 0), i = 0;
+  while (i < VIJVER.vissen.length - 1 && (g -= VIJVER.vissen[i].kans) >= 0) i++;
+  const x = VIJVER.vissen[i], v = st.vj.vis[i], cm = Math.round(x.cm[0] + (x.cm[1] - x.cm[0]) * Math.pow(Math.random(), 1.5));
+  const nieuw = !v[0], record = !nieuw && cm > v[1], m = x.munten + (nieuw ? 5 : 0);
+  st.vj.worp++; v[0]++; v[1] = Math.max(v[1], cm); st.munten += m; tekenVoorraad(); bewaarNu(); geluid.goed(); if (nieuw || record) geluid.kist();
+  openVijver('Goed gedaan. De vis zwemt straks weer in je vijver.', `<div class="vj-vangst"><img src="assets/vis_${x.k}.webp" alt=""><b>Een ${x.naam} van ${cm} cm</b><span>${nieuw ? 'Nieuw in je vissenboek. ' : record ? 'Je nieuwe record. ' : ''}Je krijgt ${m} munten.</span><button class="knop knop-groen knop-klein" id="vj-terug">Zet hem terug</button></div>`);
+}
+$('#vijver').addEventListener('click', () => openVijver());
 
 ['hout', 'steen'].forEach(x => $('#pil-' + x).addEventListener('click', () => {
   if (sessie) return;
@@ -1824,7 +1946,7 @@ function toonOuders(id) {
   const shows = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));
   const lhStr = s.lh || (SPELERS[id].leeshulp ? '111' : '000');
   const dagenTot = TOETS_DAG - nu;
-  const plan = bouwPlanning(leesBh(s.bh));
+  const plan = bouwPlanning(leesBh(s.bh)), vjS = leesVj(s.vj);
   const kopieen = leesKopieen(id).reverse();
   body.innerHTML = `<div class="ouders">
     <div class="ouder-tabs">${Object.entries(SPELERS).map(([sid, p]) => `<button class="knop knop-klein ${sid === id ? 'knop-oranje' : 'knop-licht'}" data-tab="${sid}">${p.naam} <span class="klein">groep ${p.groep}</span></button>`).join('')}</div>
@@ -1838,6 +1960,10 @@ function toonOuders(id) {
       ${plan.length ? `<p>Minimaal <b>1 klus per dag</b>, ongeveer 3 minuten. Daarna mag ${SPELERS[id].naam} gratis één onderdeel bouwen. Slaat hij een dag over, dan schuift de planning vanzelf door.</p>
       <ol class="bh-planning">${plan.map(([d, wat]) => `<li class="${d === nu ? 'vandaag' : ''}"><b>${d === nu ? 'vandaag' : datumVan(d)}</b><span>${wat}</span></li>`).join('')}</ol>
       <p class="klein">Met eigen munten en hout mag hij ook sneller bouwen.</p>` : '<p>De boomhut is helemaal af. De kleuren en spullen mag hij blijven veranderen.</p>'}
+    </section>
+    <section><h3>De vijver</h3>
+      <p><b>${vjStukken(vjS)} van de ${VIJVER.schat.length}</b> stukken gegraven, <b>${vjS.vis.filter(v => v[0]).length} van de ${VIJVER.vissen.length}</b> vissoorten gevangen, ${vjS.vis.reduce((a, v) => a + v[0], 0)} vissen in totaal.</p>
+      <p>Elke dag na de eerste klus krijgt ${SPELERS[id].naam} een extra schep en worm. Ook elke ${VIJVER.per} goede antwoorden geven een schep en een worm. Is de vijver af, dan gaat het vissen gewoon door.</p>
     </section>
     <section><h3>Onderdelen en niveau</h3>
       ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}
@@ -2013,8 +2139,9 @@ function tekenKlussen() {
   });
   const alles = kb.klaar.length >= kb.lijst.length;
   $('#klus-tekst').textContent = alles ? 'Alle klussen van vandaag zijn klaar. Je mag gewoon verder spelen.' : kb.klaar.length ? `Nog ${kb.lijst.length - kb.klaar.length} klussen. Ongeveer ${Math.max(3, (kb.lijst.length - kb.klaar.length) * 3)} minuten.` : 'Vier korte klussen, samen ongeveer 10 minuten.';
-  const bw = $('#bouw-regel'), bh = st.bh; bw.hidden = !bhOver(bh); bw.classList.toggle('roept', bh.beurt > 0);
+  const bw = $('#bouw-regel'), bh = st.bh; bw.hidden = false; bw.classList.toggle('roept', bh.beurt > 0);
   bw.innerHTML = `<img src="assets/bh_dak_${BOOMHUT.kleuren[bh.dak]}.webp" alt=""><span>${bh.beurt ? 'Je bouwbeurt is klaar. Ga naar de boomhut.' : bh.dag === dagNr() ? 'Vandaag gebouwd. Morgen mag je weer.' : 'Na je eerste klus mag je bouwen aan de boomhut.'}</span>`;
+  if (!bhOver(bh)) bw.innerHTML = `<img src="assets/vj_${vjVol() ? 'worm' : 'schep'}.webp" alt=""><span>${st.vj.dag === dagNr() ? 'Vandaag kreeg je een extra worm. Morgen weer.' : 'Na je eerste klus krijg je een extra worm voor de vijver.'}</span>`;
   const b = $('#btn-klus'); b.textContent = alles ? 'Klaar' : kb.klaar.length ? 'Verder' : 'Begin'; b.disabled = alles;
 }
 function startVolgendeKlus() {
@@ -2027,7 +2154,7 @@ function eindeKlus() {
   const kb = st.klussen, i = sessie.klus.i;
   if (!kb.klaar.includes(i)) kb.klaar.push(i);
   const alles = kb.klaar.length >= kb.lijst.length;
-  const beurt = geefBouwbeurt();
+  const beurt = geefBouwbeurt(), vjBeurt = geefVijverbeurt();
   let beloning = '';
   if (alles && !kb.beloond) {
     kb.beloond = true; st.munten += 10; zetOpVeld({ t: 'kist' }, 24); zetOpVeld({ t: 'kist' }, 24);
@@ -2038,10 +2165,11 @@ function eindeKlus() {
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/${alles ? 'kist' : PLEK[sessie.ond].img}.webp" alt="">
     <h3>${alles ? 'Alle klussen klaar!' : 'Klus klaar!'}</h3>
     <p>Je verdiende <b>${sessie.energie} energie</b>.${alles ? '' : ` Nog ${kb.lijst.length - kb.klaar.length} ${kb.lijst.length - kb.klaar.length === 1 ? 'klus' : 'klussen'} te gaan.`}</p>
-    ${beurt ? '<p>Je hebt een <b>bouwbeurt</b> verdiend voor je boomhut.</p>' : ''}${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
-    <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}${st.bh.beurt ? '<button class="knop knop-licht" id="naar-hut">Bouw aan de boomhut</button>' : ''}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+    ${beurt ? '<p>Je hebt een <b>bouwbeurt</b> verdiend voor je boomhut.</p>' : ''}${vjBeurt ? '<p>Voor de vijver krijg je een extra <b>schep</b> en <b>worm</b>.</p>' : ''}${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
+    <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}${st.bh.beurt ? '<button class="knop knop-licht" id="naar-hut">Bouw aan de boomhut</button>' : '<button class="knop knop-licht" id="naar-vijver">Naar de vijver</button>'}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#oefen-status').innerHTML = '';
   const hut = $('#naar-hut'); if (hut) hut.addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); openBoomhut(); });
+  const vj = $('#naar-vijver'); if (vj) vj.addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); openVijver(); });
   if (!alles) $('#klus-verder').addEventListener('click', () => startVolgendeKlus());
   $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (alles) lisa('Super gedaan. Alle klussen van vandaag zijn klaar. Je mag nog verder spelen als je zin hebt.'); });
   (alles ? $('#naar-veld') : $('#klus-verder')).focus();
@@ -2059,7 +2187,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -2101,7 +2229,8 @@ function start() {
   const nq = (q.get('niveau') || '').toUpperCase();
   if (NIVEAUS.includes(nq)) [st.tafels, ...Object.values(st.ond)].forEach(o => { o.niv = NIVEAUS.indexOf(nq); o.start = o.niv; o.hist = []; });
   $('#spelernaam').textContent = SPELER;
-  geefBouwbeurt(); // ook als de eerste klus van vandaag al klaar was
+  if (st.vj.basis == null) { st.vj = leesVj(''); st.vj.basis = goedTotaal() - VIJVER.start * VIJVER.per; } // iedereen begint met 3 scheppen en 3 wormen
+  geefVijverbeurt(); geefBouwbeurt(); // ook als de eerste klus van vandaag al klaar was
   bouwVeld(); tekenPlekken(); tekenAlles();
   if (!st.introGezien) speelIntro(0); else lisa(`Welkom terug, ${SPELER}! ${standaardTip()}`);
   geladen = true; bewaarNu(); tekenCodeTip();
@@ -2110,7 +2239,7 @@ function start() {
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
-  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh,
+  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
