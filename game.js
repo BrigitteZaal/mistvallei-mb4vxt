@@ -203,7 +203,7 @@ const st = {
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
   sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
-  gi: { dag: 0, keer: 0, s: [] }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
+  gi: { dag: 0, keer: 0, s: [], m: 0, b: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -1694,7 +1694,8 @@ function openBoomhut(nieuw = '') {
 function openGitaar() {
   if (sessie) return;
   $('#oefen-status').innerHTML = '';
-  MV_GITAAR.open({ body, openOefen, audio, audioNieuw: () => { stopBand(); const oud = ac; ac = null; if (oud) oud.close().catch(() => {}); return audio(); }, gi: () => st.gi, bewaar: bewaarNu, dag: dagNr, open: () => !oefen.hidden && !!body.querySelector('.gi-scherm'), terug: () => openBoomhut() });
+  MV_GITAAR.open({ body, openOefen, audio, audioNieuw: () => { stopBand(); const oud = ac; ac = null; if (oud) oud.close().catch(() => {}); return audio(); }, gi: () => st.gi, bewaar: bewaarNu, dag: dagNr, open: () => !oefen.hidden && !!body.querySelector('.gi-scherm'), terug: () => openBoomhut(),
+    munten: n => { st.munten += n; tekenVoorraad(); geluid.munt(); }, toonMunten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; } });
 }
 $('#boomhut').addEventListener('click', () => openBoomhut());
 $('#bouw-regel').addEventListener('click', () => (bhOver(st.bh) ? openBoomhut() : openVijver()));
@@ -2178,7 +2179,7 @@ function toonOuders(id) {
     </section>
     <section><h3>De gitaarhoek</h3>
       ${MV_GITAAR.ouderTekst(s.gi, SPELERS[id].naam, datumVan)}
-      <p class="klein">De microfoon luistert alleen mee tijdens het oefenen. Het geluid blijft op het apparaat en wordt niet opgenomen. De sterren gaan over klank en tel, niet over houding. Deze tijd telt niet mee als oefentijd voor de toets.</p>
+      <p class="klein">De microfoon luistert alleen mee tijdens het oefenen. Het geluid blijft op het apparaat en wordt niet opgenomen. Het spel hoort of de tonen kloppen en op tijd komen. Zijn houding ziet alleen zijn leraar. Deze tijd telt niet mee als oefentijd voor de toets.</p>
     </section>
     <section><h3>Onderdelen en niveau</h3>
       ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}

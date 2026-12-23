@@ -130,8 +130,23 @@ const LESSEN = [
   { soort: 'wijs', groepen: [[[5, 7], [5, 8]], [[5, 5], [5, 7]], [[5, 3], [5, 5]], [[5, 2], [5, 3], [5, 2]], [[4, 3], [4, 3], [4, 0]]], naam: 'Het melodietje', kort: 'Noot voor noot, in je eigen tempo' },
 ];
 const LIEDJES = [{ naam: 'Zombie', van: 'The Cranberries', lessen: [0, 1, 2, 3, 4, 5] }];
-const leesGi = t => { const [dag, keer, s] = String(t || '').split('.'); return { dag: +dag || 0, keer: +keer || 0, s: [...(s || '')].map(x => Math.min(3, +x || 0)) }; };
-const giTekst = g => (g.keer || g.dag ? [g.dag, g.keer, g.s.map(x => x || 0).join('')].join('.') : '');
+const leesGi = t => { const [dag, keer, s, m, b] = String(t || '').split('.'); return { dag: +dag || 0, keer: +keer || 0, s: [...(s || '')].map(x => Math.min(3, +x || 0)), m: m === undefined ? (+keer ? -1 : 0) : +m || 0, b: +b || 0 }; }; // m = verdiende munten (-1: nog van voor de munten), b = hoe vaak vandaag beloond
+const giTekst = g => (g.keer || g.dag ? [g.dag, g.keer, g.s.map(x => x || 0).join(''), ...(g.m < 0 ? [] : [g.m, g.b || 0])].join('.') : '');
+
+/* munten: voor elke afgemaakte oefening (een paar keer per dag) en voor elke nieuwe ster */
+const MUNT = { klaar: 2, perDag: 5, ster: 3 };
+const munten = n => `${n} ${n === 1 ? 'munt' : 'munten'}`;
+function verdien(g, nieuweSterren) {
+  if (g.dag !== C.dag()) g.b = 0;
+  let n = nieuweSterren * MUNT.ster; if (g.b < MUNT.perDag) { n += MUNT.klaar; g.b++; }
+  g.m = Math.max(0, g.m) + n; if (n) C.munten(n); return n;
+}
+/* wie al sterren had voordat er munten waren, krijgt die één keer uitbetaald */
+function inhalen(g) {
+  if (g.m >= 0) return 0;
+  const n = g.s.reduce((a, b) => a + b, 0) * MUNT.ster + Math.min(g.keer, 10) * MUNT.klaar;
+  g.m = n; C.munten(n); C.bewaar(); return n;
+}
 
 let C = null, mic = null, stap = null, doofTot = 0, opStart = 0; // C = wat het spel meegeeft, mic = de microfoon, stap = wat er nu geoefend wordt
 const el = s => C.body.querySelector(s);
@@ -224,16 +239,18 @@ function luister() {
 
 /* ---------- menu ---------- */
 function menu(na = -1) {
-  wakker(); stap = null; if (mic) hervat = null; stil(); const g = C.gi(); C.openOefen('De gitaarhoek');
+  wakker(); stap = null; if (mic) hervat = null; stil(); const g = C.gi(); C.openOefen('De gitaarhoek'); const extra = inhalen(g); C.toonMunten();
+  const extraTekst = extra ? `<p class="gi-munt"><img src="assets/munt1.webp" alt=""><b>Je krijgt ${munten(extra)}</b> voor wat je al gespeeld hebt.</p>` : '';
   if (!mic) {
-    C.body.innerHTML = `<div class="gi-scherm gi-begin"><img src="assets/bh_gitaar.webp" alt=""><div><h3>${hervat ? 'Ga verder waar je was' : 'Pak je gitaar'}</h3><p>${hervat ? 'De microfoon ging uit. Zet hem weer aan, dan begint de oefening opnieuw.' : 'Het spel luistert mee als jij speelt. Daarvoor moet de microfoon aan.'}</p><p class="klein">Het geluid blijft op dit apparaat. Er wordt niets opgenomen.</p>
+    C.body.innerHTML = `<div class="gi-scherm gi-begin"><img src="assets/bh_gitaar.webp" alt=""><div>${extraTekst}<h3>${hervat ? 'Ga verder waar je was' : 'Pak je gitaar'}</h3><p>${hervat ? 'De microfoon ging uit. Zet hem weer aan, dan begint de oefening opnieuw.' : 'Het spel luistert mee als jij speelt. Daarvoor moet de microfoon aan.'}</p><p class="klein">Het geluid blijft op dit apparaat. Er wordt niets opgenomen.</p>
       <div class="gi-knoppen"><button class="knop knop-oranje" id="gi-mic">Zet de microfoon aan</button><button class="knop knop-licht" id="gi-terug">Naar de boomhut</button></div><p id="gi-zeg" class="gi-zeg" aria-live="polite"></p></div></div>`;
     el('#gi-mic').addEventListener('click', async e => {
       const b = e.currentTarget; b.disabled = true; zeg('Kies in het venster voor toestaan.'); laadSnaren();
       try { if (await micAan()) { const h = hervat; menu(); if (h) h(); } } catch (f) { b.disabled = false; zeg(f && f.name === 'NotAllowedError' ? 'De microfoon mag nog niet aan. Vraag een volwassene om hem toe te staan bij de instellingen van deze site.' : 'Ik kan geen microfoon vinden. Vraag een volwassene om hulp.', 'mis'); }
     });
   } else {
-    C.body.innerHTML = `<div class="gi-scherm"><button class="gi-les gi-stem" id="gi-stem"><b>Stemmen</b><span>Doe dit altijd eerst</span></button>
+    C.body.innerHTML = `<div class="gi-scherm">${extraTekst}<button class="gi-les gi-stem" id="gi-stem"><b>Stemmen</b><span>Doe dit altijd eerst</span></button>
+      <p class="klein">Een oefening afmaken geeft ${MUNT.klaar} munten, tot ${MUNT.perDag} keer per dag. Elke nieuwe ster geeft er ${MUNT.ster}.</p>
       ${LIEDJES.map(l => `<h3>${l.naam} <span class="klein">${l.van}</span></h3><div class="gi-lessen">${l.lessen.map(i => `<button class="gi-les ${i === na ? 'net' : ''}" data-les="${i}"><b>${LESSEN[i].naam}</b><span>${LESSEN[i].kort}</span>${ster(g.s[i] || 0)}</button>`).join('')}</div>`).join('')}
       <div class="gi-knoppen"><button class="knop knop-licht" id="gi-terug">Naar de boomhut</button></div></div>`;
     el('#gi-stem').addEventListener('click', stemmen);
@@ -294,12 +311,13 @@ function stemmen() {
 }
 
 /* ---------- uitslag ---------- */
-function uitslag(i, sterren, tip) {
+function uitslag(i, sterren, tip, kop = 'Ik heb je niet goed gehoord') {
   hervat = null;
   const g = C.gi(), oud = g.s[i] || 0; stap = null; stil();
-  if (sterren) { while (g.s.length < i) g.s.push(0); g.s[i] = Math.max(oud, sterren); g.dag = C.dag(); g.keer++; C.bewaar(); }
+  let loon = 0;
+  if (sterren) { inhalen(g); loon = verdien(g, Math.max(0, sterren - oud)); while (g.s.length < i) g.s.push(0); g.s[i] = Math.max(oud, sterren); g.dag = C.dag(); g.keer++; C.bewaar(); C.toonMunten(); }
   const volg = LIEDJES.find(l => l.lessen.includes(i)).lessen, v = volg[volg.indexOf(i) + 1];
-  kader(LESSEN[i].naam, `<div class="gi-uitslag">${ster(sterren, 'groot')}<h3>${!sterren ? 'Ik heb je niet goed gehoord' : sterren > oud ? (oud ? 'Je hebt meer sterren dan eerst' : 'Mooi gespeeld') : sterren === 3 ? 'Weer drie sterren' : 'Goed geoefend'}</h3><p>${tip}</p>${oud > sterren && sterren ? `<p class="klein">Je beste score blijft staan: ${oud} sterren.</p>` : ''}</div>`,
+  kader(LESSEN[i].naam, `<div class="gi-uitslag">${ster(sterren, 'groot')}<h3>${!sterren ? kop : sterren > oud ? (oud ? 'Je hebt meer sterren dan eerst' : 'Mooi gespeeld') : sterren === 3 ? 'Weer drie sterren' : 'Goed geoefend'}</h3>${loon ? `<p class="gi-munt"><img src="assets/munt1.webp" alt=""><b>Je verdient ${munten(loon)}</b></p>` : sterren ? '<p class="klein">Vandaag krijg je alleen nog munten voor nieuwe sterren. Morgen weer voor elke oefening.</p>' : ''}<p>${tip}</p>${oud > sterren && sterren ? `<p class="klein">Je beste score blijft staan: ${oud} sterren.</p>` : ''}</div>`,
     `<button class="knop knop-oranje" id="gi-weer">Nog een keer</button>${sterren >= 2 && v !== undefined ? '<button class="knop knop-groen" id="gi-volgende">Volgende stap</button>' : ''}`);
   el('#gi-weer').addEventListener('click', () => les(i)); const b = el('#gi-volgende'); if (b) b.addEventListener('click', () => les(v));
   el('#gi-menu').replaceWith(Object.assign(document.createElement('button'), { className: 'knop knop-licht', id: 'gi-menu', textContent: 'Terug', onclick: () => menu(i) }));
@@ -315,9 +333,9 @@ const stippen = (n, breek = 0) => `<div class="gi-stippen" aria-hidden="true">${
 const stip = (j, k) => { const s = C.body.querySelectorAll('.gi-stippen i'); if (s[j]) s[j].classList.add(k); };
 /* gemeenschappelijk voor alle oefeningen waarbij het spel wacht */
 function wachtLes(i, n, teken) {
-  const w = { j: 0, eerste: 0, mis: false, wacht: 0 };
-  w.goed = (tekst, over) => { if (w.wacht) return; if (!w.mis && !over) w.eerste++; stip(w.j, w.mis || over ? 'half' : 'goed'); zeg(tekst, over ? '' : 'goed'); w.wacht = C.audio().currentTime + (over ? .1 : .7); };
-  w.elk = nu => { if (w.wacht && nu > w.wacht) { w.wacht = 0; w.mis = false; w.j++; if (w.j >= n) uitslag(i, perKeer(w.eerste, n), w.eerste === n ? 'Alles ging in één keer goed.' : 'Speel het nog eens. Steeds vaker in één keer goed, dat is het doel.'); else teken(w.j); } };
+  const w = { j: 0, eerste: 0, over: 0, mis: false, wacht: 0 };
+  w.goed = (tekst, over) => { if (w.wacht) return; if (over) w.over++; if (!w.mis && !over) w.eerste++; stip(w.j, w.mis || over ? 'half' : 'goed'); zeg(tekst, over ? '' : 'goed'); w.wacht = C.audio().currentTime + (over ? .1 : .7); };
+  w.elk = nu => { if (w.wacht && nu > w.wacht) { w.wacht = 0; w.mis = false; w.j++; if (w.j >= n) w.over > n / 2 ? uitslag(i, 0, 'Speel hem nog eens en sla minder over. Dan verdien je sterren en munten.', 'Je hebt veel overgeslagen') : uitslag(i, perKeer(w.eerste, n), w.eerste === n ? 'Alles ging in één keer goed.' : 'Speel het nog eens. Steeds vaker in één keer goed, dat is het doel.'); else teken(w.j); } };
   el('#gi-over').addEventListener('click', () => { stil(); w.goed('We gaan verder.', true); });
   return w;
 }
@@ -391,9 +409,30 @@ function lesWijs(i) {
   } };
 }
 function open(ctx) { C = ctx; menu(); }
+/* ---------- ouderscherm: in gewone taal, zonder grepen en noten ---------- */
+const TRAP = ['Losse stukjes', 'Achter elkaar', 'Langzaam in de maat', 'Bijna op snelheid', 'Op echte snelheid'];
+const KUNST = [['greep', 'Vingers goed neerzetten', 'Klinkt het helder als hij zijn vingers neerzet?'], ['wacht', 'Vingers verplaatsen', 'Kan hij van het ene naar het andere akkoord, als hij de tijd krijgt?'],
+  ['tel', 'In de maat spelen', 'Kan hij wisselen terwijl het tempo doorloopt?'], ['wijs', 'Een melodie spelen', 'Speelt hij de juiste tonen na elkaar?']];
+const HULPVRAAG = { greep: 'Vraag hem één akkoord heel rustig te laten horen. Het hoeft niet snel, wel helder.', wacht: 'Vraag hem de vier akkoorden na elkaar te spelen. Pauzes ertussen zijn prima.',
+  tel: 'Klap of tel rustig mee tot vier, steeds opnieuw. Hij slaat aan bij elke één.', wijs: 'Vraag hem het melodietje te laten horen en zing of neurie mee.' };
+const oordeel = x => (!x ? 'nog niet gedaan' : x < .4 ? 'net begonnen' : x < .8 ? 'gaat al goed' : 'lukt goed');
+function stand(l, s) {
+  const st = i => s[i] || 0, van = soort => l.lessen.filter(i => LESSEN[i].soort === soort), kan = i => i !== undefined && st(i) >= 2;
+  const tel = van('tel').filter(kan).map(i => LESSEN[i].tempo), trap = tel.length ? 3 + Math.max(...tel) : van('wacht').some(kan) ? 2 : l.lessen.some(st) ? 1 : 0;
+  return { trap, volgende: l.lessen.find(i => st(i) < 2) ?? l.lessen.find(i => st(i) < 3), kunst: KUNST.filter(k => van(k[0]).length).map(([soort, naam, vraag]) => { const v = van(soort); return { naam, vraag, deel: v.reduce((a, i) => a + st(i), 0) / (3 * v.length) }; }) };
+}
 function ouderTekst(tekst, naam, datum) {
   const g = leesGi(tekst); if (!g.keer) return `<p>${naam} heeft hier nog niet geoefend. Tik in de boomhut op de gitaar om te beginnen.</p>`;
-  return `<p><b>${g.keer} keer</b> een oefening afgemaakt, het laatst op ${datum(g.dag)}.</p>${LIEDJES.map(l => `<p><b>${l.naam}</b></p><ul>${l.lessen.map(i => `<li>${LESSEN[i].naam}: ${g.s[i] ? `${g.s[i]} van 3 sterren` : 'nog niet gedaan'}</li>`).join('')}</ul>`).join('')}`;
+  const zin = [`${naam} is net begonnen met dit liedje.`, `${naam} oefent de losse stukjes van het liedje. Achter elkaar spelen is de volgende stap.`, `${naam} kan de begeleiding achter elkaar spelen als hij zelf de tijd mag nemen. In de maat blijven is de volgende stap.`,
+    `${naam} speelt de begeleiding in de maat, op ruim de helft van de echte snelheid.`, `${naam} speelt de begeleiding in de maat, op driekwart van de echte snelheid.`, `${naam} speelt de begeleiding in de maat, op de echte snelheid van het liedje.`];
+  return LIEDJES.map(l => {
+    const o = stand(l, g.s), v = o.volgende;
+    return `<p><b>${l.naam}: ${o.trap ? `stap ${o.trap} van ${TRAP.length}` : 'nog niet begonnen'}</b><br>${zin[o.trap]}</p>
+      <ol class="gi-trap">${TRAP.map((t, i) => `<li class="${i < o.trap ? 'af' : ''} ${i === o.trap - 1 ? 'hier' : ''}" ${i === o.trap - 1 ? 'aria-current="step"' : ''}>${t}</li>`).join('')}</ol>
+      <ul class="gi-kunst">${o.kunst.map(k => `<li><div><b>${k.naam}</b><span>${oordeel(k.deel)}</span></div><div class="gi-balk" aria-hidden="true"><i style="width:${Math.round(k.deel * 100)}%"></i></div><p class="klein">${k.vraag}</p></li>`).join('')}</ul>
+      ${v === undefined ? '<p>Alle oefeningen van dit liedje gaan goed. Tijd voor een nieuw liedje.</p>' : `<p><b>Zo kun je helpen:</b> ${HULPVRAAG[LESSEN[v].soort]}</p>`}`;
+  }).join('') + `<p>${naam} heeft <b>${g.keer} keer</b> een oefening afgemaakt, het laatst op ${datum(g.dag)}.${g.m > 0 ? ` Daarmee verdiende hij <b>${munten(g.m)}</b>.` : ''}</p>
+    <p class="klein">Dit is zijn beste resultaat per oefening. Het gaat alleen over dit liedje in het spel en vergelijkt hem niet met andere kinderen.</p>`;
 }
 window.MV_GITAAR = { hz, midiVan, SNAREN, GREPEN, greepNoten, akkoordCijfers, akkoordGoed, toonhoogte, stemHoogte, stemOordeel, maakAanslag, telScore, open, stop: () => { if (C) stop(); }, leesGi, giTekst, ouderTekst, toestand: () => ({ mic: !!mic, bezig: !!stap, schermAan: !!slot, tempo: mic && [mic.o.sampleRate, C.audio().sampleRate] }) };
 })();
