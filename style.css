@@ -679,3 +679,6 @@ button.sf-gast { cursor: pointer; } button.sf-gast:focus-visible { outline: 3px 
 .sf-uitleg { text-align: center; margin: 0 0 8px; }
 .bh-ding.heb:disabled > img { opacity: 1; }
 @media (min-height: 720px) { .sf-boven { position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: 8px 18px 10px; background: #fff8e6; border-bottom: 2px solid #e5cf9a; } }
+
+.sf-dicht { border-style: dashed; background: #f6efdf; } .sf-dicht .bh-prijs img { width: 20px; height: 20px; }
+.sf-koop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 0 auto 10px; font-weight: 700; } .sf-koop[hidden] { display: none; }

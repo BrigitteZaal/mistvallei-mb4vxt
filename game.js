@@ -1803,7 +1803,21 @@ const gasten = () => (sfOpen() ? Math.min(SCHUUR.gasten.length, 1 + Math.max(0, 
 const totGast = () => SCHUUR.perGast - (Math.max(0, goedTotaal() - st.sf.basis) % SCHUUR.perGast);
 let band = null, sfDeel = 0, sfWeg = null; // band = de muziek die nu speelt, sfDeel = welke helft je ziet, sfWeg = leeggemaakt liedje
 const klankWeg = {}; // gitaarsnaren, één keer berekend
+/* echte opnames van de instrumenten; tot ze geladen zijn (of als dat niet lukt) klinkt de nagemaakte toon hieronder */
+const OPNAME = {}, OPNAME_VOL = [.7, .55, .55, .3];
+function laadKlanken() {
+  const a = audio(); if (!a) return;
+  SCHUUR.klanken.forEach(([k], j) => SCHUUR.noten.forEach((f, i) => {
+    const sl = j + '_' + f; if (sl in OPNAME) return; OPNAME[sl] = null;
+    fetch(`assets/klank_${k}${i + 1}.mp3`).then(x => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); }).then(b => new Promise((ja, nee) => a.decodeAudioData(b, ja, nee))).then(b => {
+      const d = b.getChannelData(0); let s = 0; while (s < d.length && Math.abs(d[s]) < .02) s++; // stilte vooraan overslaan, dan blijft het in de maat
+      OPNAME[sl] = { b, s: Math.max(0, s / b.sampleRate - .003) };
+    }).catch(() => { delete OPNAME[sl]; });
+  }));
+}
 function speelNoot(klank, f, t, a) {
+  const op = OPNAME[klank + '_' + f];
+  if (op) { const s = a.createBufferSource(), g = a.createGain(); s.buffer = op.b; g.gain.value = OPNAME_VOL[klank]; s.connect(g).connect(a.destination); s.start(t, op.s); return; }
   const uit = (bron, vol, op, duur, naar) => { const g = a.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + op); g.gain.exponentialRampToValueAtTime(.001, t + duur); bron.connect(g).connect(naar || a.destination); bron.start(t); bron.stop(t + duur + .02); };
   const osc = (type, fr) => { const o = a.createOscillator(); o.type = type; o.frequency.value = fr; return o; };
   if (klank === 0) { uit(osc('sine', f), .22, .004, .55); uit(osc('sine', f * 4), .06, .002, .14); }
@@ -1878,7 +1892,7 @@ function tekenSchuur() {
 function zegSchuur(t) { const b = $('#sf-bericht'); if (b) b.textContent = t; }
 function openSchuur(nieuw = '', bericht = '') {
   if (sessie) return;
-  stopBand();
+  stopBand(); if (sfOpen()) laadKlanken();
   const f = st.sf, d = SCHUUR.delen[f.n];
   openOefen(d ? 'De oude schuur' : 'Het schuurfeest'); $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`;
   if (d) {
@@ -1898,23 +1912,35 @@ function openSchuur(nieuw = '', bericht = '') {
     <p class="klein sf-uitleg">Tik op de vakjes. Boven zijn de hoge noten. De witte rondjes zijn de trom, de witte blokjes zijn de klap.</p>
     <div class="sf-keus" id="sf-lied"></div>
     <div class="sf-keus sf-klanken" id="sf-klank"></div>
+    <div class="sf-koop" id="sf-koop" aria-live="polite" hidden></div>
     <div class="sf-rooster" id="sf-rooster"></div>
     <div class="sf-keus" id="sf-onder"></div>
     <h3>Versier de schuur</h3><div class="bh-spullen">${SCHUUR.spullen.map((x, i) => { const heb = heeftBit(f.heb, i); return `<button class="bh-ding ${heb ? 'heb aan' : ''}" data-koop="${i}" ${!heb && st.munten >= x.munten ? '' : 'disabled'}><img src="assets/${x.k === 'gitaar' ? 'bh_gitaar' : 'sf_' + x.k}.webp" alt=""><b>${x.naam}</b>${heb ? '<span>Van jou</span>' : `<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${x.munten}</span>`}</button>`; }).join('')}</div></div>`;
   tekenLied();
   $('#sf-speel').addEventListener('click', () => { if (band) { stopBand(); zegSchuur(uitleg); } else startBand(); });
   body.querySelectorAll('[data-gast]').forEach(x => x.addEventListener('click', () => { x.classList.remove('draait'); void x.offsetWidth; x.classList.add('draait'); const a = audio(); if (a) speelNoot(st.sf.klank, SCHUUR.noten[+x.dataset.gast % 6], a.currentTime + .01, a); }));
-  body.querySelectorAll('[data-koop]').forEach(x => x.addEventListener('click', () => {
-    const i = +x.dataset.koop, y = SCHUUR.spullen[i]; if (heeftBit(f.heb, i) || st.munten < y.munten) return;
-    st.munten -= y.munten; f.heb |= 1 << i; const kl = SCHUUR.klanken.findIndex(q => q[2] === i); if (kl > 0) f.klank = kl;
-    tekenVoorraad(); bewaarNu(); geluid.munt(); openSchuur(y.k, kl > 0 ? `De ${y.naam.toLowerCase()} is van jou. Start het feest en luister.` : 'Dat staat mooi.');
-  }));
+  body.querySelectorAll('[data-koop]').forEach(x => x.addEventListener('click', () => koopSchuur(+x.dataset.koop)));
+
+}
+function koopSchuur(i) {
+  const f = st.sf, y = SCHUUR.spullen[i]; if (heeftBit(f.heb, i) || st.munten < y.munten) return;
+  st.munten -= y.munten; f.heb |= 1 << i; const kl = SCHUUR.klanken.findIndex(q => q[2] === i); if (kl > 0) f.klank = kl;
+  tekenVoorraad(); bewaarNu(); geluid.munt(); openSchuur(y.k, kl > 0 ? `De ${y.naam.toLowerCase()} is van jou. Start het feest en luister.` : 'Dat staat mooi.');
+}
+const proefKlank = (k, a) => [0, 2, 3, 5].forEach((n, i) => speelNoot(k, SCHUUR.noten[n], a.currentTime + .02 + i * .2, a));
+function toonKoop(j) { // eerst luisteren, dan pas kopen
+  const i = SCHUUR.klanken[j][2], y = SCHUUR.spullen[i], el = $('#sf-koop'), kan = st.munten >= y.munten;
+  el.hidden = false; el.innerHTML = `<span>${kan ? `Zo klinkt de ${y.naam.toLowerCase()}.` : `Zo klinkt de ${y.naam.toLowerCase()}. Spaar nog ${y.munten - st.munten} munten.`}</span>${kan ? `<button class="knop knop-groen knop-klein" id="sf-koop-ja">Koop voor ${y.munten} munten</button>` : ''}`;
+  const k = $('#sf-koop-ja'); if (k) k.addEventListener('click', () => koopSchuur(i));
 }
 /* de muziekhoek: 8 tikken per helft, 6 noten en 2 soorten slagwerk */
 function tekenLied() {
   const f = st.sf, keus = (attr, i, tekst, aan) => `<button class="sf-knop" data-${attr}="${i}" aria-pressed="${aan}">${tekst}</button>`;
   $('#sf-lied').innerHTML = [0, 1, 2].map(i => keus('lied', i, `Liedje ${i + 1}`, f.nr === i)).join('');
-  $('#sf-klank').innerHTML = SCHUUR.klanken.map(([k, naam, i], j) => (i < 0 || heeftBit(f.heb, i) ? `<button class="sf-knop" data-klank="${j}" aria-pressed="${f.klank === j}"><img src="assets/${k === 'gitaar' ? 'bh_gitaar' : 'sf_' + k}.webp" alt="">${naam}</button>` : '')).join('');
+  $('#sf-klank').innerHTML = SCHUUR.klanken.map(([k, naam, i], j) => {
+    const plaatje = `<img src="assets/${k === 'gitaar' ? 'bh_gitaar' : 'sf_' + k}.webp" alt="">`;
+    return i < 0 || heeftBit(f.heb, i) ? `<button class="sf-knop" data-klank="${j}" aria-pressed="${f.klank === j}">${plaatje}${naam}</button>` : `<button class="sf-knop sf-dicht" data-proef="${j}">${plaatje}${naam}<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${SCHUUR.spullen[i].munten}</span></button>`;
+  }).join('');
   const rijen = [6, 5, 4, 3, 2, 1, 't', 'k'];
   $('#sf-rooster').innerHTML = rijen.map(r => Array.from({ length: 8 }, (_, j) => {
     const i = sfDeel * 8 + j, [n, s] = tik16(i), aan = r === 't' ? s & 1 : r === 'k' ? s & 2 : n === r;
@@ -1935,8 +1961,10 @@ body.addEventListener('click', e => {
     body.querySelectorAll(`[data-tik="${i}"]`).forEach(v => { const q = v.dataset.rij; v.setAttribute('aria-pressed', String(!!(q === 't' ? s & 1 : q === 'k' ? s & 2 : n === +q))); });
     const k = $('#sf-leeg'); k.disabled = f.lied[f.nr] === LIED_LEEG; k.textContent = 'Maak leeg'; bewaarNu(); return;
   }
+  if (d.proef) { if (band) stopBand(); if (a) proefKlank(+d.proef, a); toonKoop(+d.proef); return; }
+  $('#sf-koop').hidden = true;
   if (d.lied) { f.nr = +d.lied; sfDeel = 0; if (band) { if (f.lied[f.nr] === LIED_LEEG) stopBand(); else band.tik = 0; } }
-  else if (d.klank) { f.klank = +d.klank; if (a && !band) [0, 2, 3].forEach((n, i) => speelNoot(f.klank, SCHUUR.noten[n], a.currentTime + .02 + i * .16, a)); }
+  else if (d.klank) { f.klank = +d.klank; if (a && !band) proefKlank(f.klank, a); }
   else if (d.tempo) f.tempo = +d.tempo;
   else if (d.deel) sfDeel = +d.deel;
   else if (x.id === 'sf-leeg') { const nu = f.lied[f.nr]; if (nu === LIED_LEEG) { f.lied[f.nr] = sfWeg[1]; sfWeg = null; } else { sfWeg = [SID + f.nr, nu]; f.lied[f.nr] = LIED_LEEG; stopBand(); } }
@@ -2177,6 +2205,7 @@ function toonOuders(id) {
     <section><h3>Overig</h3>
       <div class="knoppen links"><button class="knop knop-licht" id="pin-wis">Pincode wijzigen</button><button class="knop knop-rood" id="speler-wis">Voortgang van ${SPELERS[id].naam} wissen</button></div>
       <p class="klein" id="overig-tip"></p>
+      <p class="klein">Klanken van de instrumenten: <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener">FluidR3 GM</a>, licentie <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, ingekort.</p>
     </section>
   </div>`;
   body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => toonOuders(b.dataset.tab)));
