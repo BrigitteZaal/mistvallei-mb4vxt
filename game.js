@@ -174,7 +174,7 @@ const st = {
   lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0, hks: 0,
   ond: {}, klussen: null, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
-  bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits)
+  bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
 const TAAL_KEYS = Object.keys(window.MV_TAAL || {});
@@ -228,6 +228,10 @@ function leesLand(t) {
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
 const BEKEND = 'v e m h s gb bh la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
+function leesBh(tekst) {
+  const [n, dak, vlag, heb, aan, beurt, dag] = String(tekst || '').split('.').map(x => +x || 0);
+  return { n: Math.min(BOOMHUT.delen.length, n || 0), dak: BOOMHUT.kleuren[dak] ? dak : 0, vlag: BOOMHUT.kleuren[vlag] ? vlag : 0, heb: heb || 0, aan: aan || 0, beurt: beurt || 0, dag: dag || 0 };
+}
 function bewaarNu() {
   if (!geladen) return; // nooit een half geladen of net geleegde boerderij bewaren
   try {
@@ -235,7 +239,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan].join('.'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -347,6 +351,7 @@ function speelIntro(n = 0) {
 function standaardTip() {
   const af = st.geb.findIndex(gebKlaar); if (af >= 0) return `${eersteHoofd(GEBOUWEN[af].recepten[st.geb[af].p].naam)} klaar! Tik op ${lidwoord(GEBOUWEN[af].naam)} om te verkopen.`;
   const maak = st.geb.findIndex((g, i) => kanRepareren(i)); if (maak >= 0) return `Je hebt genoeg hout en steen voor ${lidwoord(GEBOUWEN[maak].naam)}. Tik op het kapotte gebouw.`;
+  if (st.bh.beurt) return 'Je hebt een bouwbeurt voor de boomhut. Tik op de boomhut en bouw verder.';
   if (kanBouwen() && Math.random() < .5) return `Je kunt verder bouwen aan je boomhut. Je hebt genoeg voor ${BOOMHUT.delen[st.bh.n].naam}.`;
   if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
@@ -1578,7 +1583,18 @@ function openGebouw(i) {
    DE BOOMHUT: vijf delen bouwen, daarna versieren
    ====================================================================== */
 const heeftBit = (getal, i) => !!(getal & (1 << i));
-function kanBouwen() { const d = BOOMHUT.delen[st.bh.n]; return !!d && st.munten >= d.munten && st.hout >= d.hout; }
+function kanBouwen() { const d = BOOMHUT.delen[st.bh.n]; return !!d && (st.bh.beurt > 0 || (st.munten >= d.munten && st.hout >= d.hout)); }
+const bhOver = b => BOOMHUT.delen.length - b.n + BOOMHUT.spullen.filter((_, i) => !heeftBit(b.heb, i)).length; // wat er nog te bouwen valt
+/* Elke dag na de eerste klus: één gratis bouwbeurt. Niet gebruikt? Dan blijft hij staan. */
+function geefBouwbeurt() {
+  const kb = st.klussen, b = st.bh;
+  if (!kb || kb.dag !== vandaag() || !kb.klaar.length || b.dag === dagNr() || bhOver(b) <= b.beurt) return false;
+  b.beurt++; b.dag = dagNr(); return true;
+}
+function bouwPlanning(b) { // [dagnummer, wat] voor alles wat er nog te bouwen is, één per dag
+  const nu = dagNr(), vrij = b.beurt + (b.dag === nu ? 0 : 1);
+  return Array.from({ length: bhOver(b) }, (_, j) => [j < vrij ? nu : nu + j - vrij + 1, j < BOOMHUT.delen.length - b.n ? BOOMHUT.delen[b.n + j].naam : 'spullen, zelf kiezen']);
+}
 const eisBalk = (img, heb, nodig, tekst) => `<div class="land-eis ${heb >= nodig ? 'ok' : ''}"><img src="assets/${img}.webp" alt=""><div><span>${Math.min(heb, nodig)} van ${nodig} ${tekst}</span><div class="balk"><div class="balk-vul" style="width:${Math.min(100, heb / nodig * 100)}%"></div></div></div></div>`;
 function boomhutTekening(nieuw = '') {
   const b = st.bh;
@@ -1591,8 +1607,8 @@ function boomhutTekening(nieuw = '') {
 function tekenBoomhut() {
   const el = $('#boomhut'); if (!el) return;
   const d = BOOMHUT.delen[st.bh.n], n = BOOMHUT.delen.length;
-  const tekst = !d ? 'Versier je boomhut' : kanBouwen() ? `Bouw ${d.naam}` : st.bh.n ? `${st.bh.n} van ${n} delen klaar` : 'Deze boom wacht op een hut';
-  el.classList.toggle('roept', kanBouwen());
+  const tekst = st.bh.beurt ? (d ? `Bouwbeurt: bouw ${d.naam}` : 'Bouwbeurt: kies iets uit') : !d ? 'Versier je boomhut' : kanBouwen() ? `Bouw ${d.naam}` : st.bh.n ? `${st.bh.n} van ${n} delen klaar` : 'Deze boom wacht op een hut';
+  el.classList.toggle('roept', kanBouwen() || st.bh.beurt > 0);
   el.innerHTML = `${boomhutTekening()}<span class="bh-tekst"><span class="plek-naam">De boomhut</span><span class="geb-stand">${tekst}</span></span>`;
 }
 function openBoomhut(nieuw = '') {
@@ -1600,24 +1616,27 @@ function openBoomhut(nieuw = '') {
   const b = st.bh, d = BOOMHUT.delen[b.n];
   openOefen('De boomhut'); $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`;
   const verf = (wat, naam) => `<div class="bh-verf"><span>${naam}</span><div>${BOOMHUT.kleuren.map((k, i) => `<button class="bh-kleur bh-${k}" data-verf="${wat}" data-kl="${i}" aria-label="${naam} ${k}" aria-pressed="${b[wat] === i}"></button>`).join('')}</div></div>`;
+  const gratis = `<p class="bh-beurt">Je hebt ${b.beurt === 1 ? 'een bouwbeurt' : b.beurt + ' bouwbeurten'}. ${d ? 'Dit deel' : 'Kies iets uit, het'} is gratis.</p>`;
+  const morgen = b.dag === dagNr() ? 'Morgen krijg je na je eerste klus weer een bouwbeurt. ' : 'Na je eerste klus van vandaag krijg je een gratis bouwbeurt. ';
   let rechts;
-  if (d) rechts = `<h3>Bouw ${d.naam}</h3><p class="klein bh-stap">Deel ${b.n + 1} van ${BOOMHUT.delen.length}</p>${eisBalk('munt1', st.munten, d.munten, 'munten')}${eisBalk('hout', st.hout, d.hout, 'hout')}
-    <button class="knop knop-oranje" id="bh-bouw" ${kanBouwen() ? '' : 'disabled'}>Bouw</button><p class="klein">Munten verdien je met bestellingen en klussen. Hout krijg je van boomstronken.</p>`;
-  else rechts = `<h3>Kies spullen</h3><div class="bh-spullen">${BOOMHUT.spullen.map((x, i) => {
+  if (d) rechts = `<h3>Bouw ${d.naam}</h3><p class="klein bh-stap">Deel ${b.n + 1} van ${BOOMHUT.delen.length}</p>${b.beurt ? gratis : eisBalk('munt1', st.munten, d.munten, 'munten') + eisBalk('hout', st.hout, d.hout, 'hout')}
+    <button class="knop knop-oranje" id="bh-bouw" ${kanBouwen() ? '' : 'disabled'}>Bouw</button>${b.beurt ? '' : `<p class="klein">${morgen}Munten verdien je met bestellingen en klussen. Hout krijg je van boomstronken.</p>`}`;
+  else rechts = `<h3>Kies spullen</h3>${b.beurt ? gratis : bhOver(b) ? `<p class="klein bh-stap">${morgen}</p>` : ''}<div class="bh-spullen">${BOOMHUT.spullen.map((x, i) => {
     const heb = heeftBit(b.heb, i), aan = heeftBit(b.aan, i);
-    return `<button class="bh-ding ${heb ? 'heb' : ''} ${aan ? 'aan' : ''}" data-ding="${i}" ${heb || st.munten >= x.munten ? '' : 'disabled'} ${heb ? `aria-pressed="${aan}"` : ''}><img src="assets/bh_${x.k}.webp" alt=""><b>${x.naam}</b>${heb ? `<span>${aan ? 'Haal weg' : 'Zet neer'}</span>` : `<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${x.munten}</span>`}</button>`;
+    return `<button class="bh-ding ${heb ? 'heb' : ''} ${aan ? 'aan' : ''}" data-ding="${i}" ${heb || b.beurt || st.munten >= x.munten ? '' : 'disabled'} ${heb ? `aria-pressed="${aan}"` : ''}><img src="assets/bh_${x.k}.webp" alt=""><b>${x.naam}</b>${heb ? `<span>${aan ? 'Haal weg' : 'Zet neer'}</span>` : b.beurt ? '<span class="bh-prijs">Gratis</span>' : `<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${x.munten}</span>`}</button>`;
   }).join('')}</div>`;
   const kleur = `${b.n > 2 ? verf('dak', 'Dak') : ''}${b.n > 4 ? verf('vlag', 'Vlag') : ''}`;
   body.innerHTML = `<div class="bh-scherm"><div class="bh-links">${boomhutTekening(nieuw)}</div><div class="bh-rechts">${rechts}${kleur ? `<div class="bh-verven">${kleur}</div>` : ''}</div></div>`;
   const klaar = n => { tekenVoorraad(); bewaarNu(); openBoomhut(n); };
   const k = $('#bh-bouw'); if (k) k.addEventListener('click', () => {
     if (!kanBouwen()) return;
-    st.munten -= d.munten; st.hout -= d.hout; b.n++; geluid.kist(); klaar(d.k);
+    if (b.beurt) b.beurt--; else { st.munten -= d.munten; st.hout -= d.hout; }
+    b.n++; geluid.kist(); klaar(d.k);
   });
   body.querySelectorAll('[data-verf]').forEach(x => x.addEventListener('click', () => { b[x.dataset.verf] = +x.dataset.kl; geluid.plop(); klaar(x.dataset.verf); }));
   body.querySelectorAll('[data-ding]').forEach(x => x.addEventListener('click', () => {
     const i = +x.dataset.ding, y = BOOMHUT.spullen[i];
-    if (!heeftBit(b.heb, i)) { if (st.munten < y.munten) return; st.munten -= y.munten; b.heb |= 1 << i; b.aan |= 1 << i; geluid.munt(); }
+    if (!heeftBit(b.heb, i)) { if (b.beurt) b.beurt--; else { if (st.munten < y.munten) return; st.munten -= y.munten; } b.heb |= 1 << i; b.aan |= 1 << i; geluid.munt(); }
     else { b.aan ^= 1 << i; geluid.plop(); }
     klaar(heeftBit(b.aan, i) ? y.k : '');
   }));
@@ -1629,6 +1648,7 @@ function openBoomhut(nieuw = '') {
   }); } });
 }
 $('#boomhut').addEventListener('click', () => openBoomhut());
+$('#bouw-regel').addEventListener('click', () => openBoomhut());
 
 ['hout', 'steen'].forEach(x => $('#pil-' + x).addEventListener('click', () => {
   if (sessie) return;
@@ -1804,6 +1824,7 @@ function toonOuders(id) {
   const shows = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));
   const lhStr = s.lh || (SPELERS[id].leeshulp ? '111' : '000');
   const dagenTot = TOETS_DAG - nu;
+  const plan = bouwPlanning(leesBh(s.bh));
   const kopieen = leesKopieen(id).reverse();
   body.innerHTML = `<div class="ouders">
     <div class="ouder-tabs">${Object.entries(SPELERS).map(([sid, p]) => `<button class="knop knop-klein ${sid === id ? 'knop-oranje' : 'knop-licht'}" data-tab="${sid}">${p.naam} <span class="klein">groep ${p.groep}</span></button>`).join('')}</div>
@@ -1812,6 +1833,11 @@ function toonOuders(id) {
       <p>Tot nu toe: <b>${momenten}</b> oefenmoment${momenten === 1 ? '' : 'en'} van 10 minuten of langer, samen <b>${totMin} minuten</b> actief geoefend.</p>
       <div class="tabel-scroll"><table class="kalender"><thead><tr><th>week van</th><th>ma</th><th>di</th><th>wo</th><th>do</th><th>vr</th><th>za</th><th>zo</th><th>≥10′</th></tr></thead><tbody>${weken.map(weekRij).join('')}</tbody></table></div>
       <p class="klein">Groen: minimaal 10 minuten geoefend. Oranje: korter. Alleen tijd waarin echt iets gedaan wordt telt mee.</p>
+    </section>
+    <section><h3>Elke dag even aan de boomhut</h3>
+      ${plan.length ? `<p>Minimaal <b>1 klus per dag</b>, ongeveer 3 minuten. Daarna mag ${SPELERS[id].naam} gratis één onderdeel bouwen. Slaat hij een dag over, dan schuift de planning vanzelf door.</p>
+      <ol class="bh-planning">${plan.map(([d, wat]) => `<li class="${d === nu ? 'vandaag' : ''}"><b>${d === nu ? 'vandaag' : datumVan(d)}</b><span>${wat}</span></li>`).join('')}</ol>
+      <p class="klein">Met eigen munten en hout mag hij ook sneller bouwen.</p>` : '<p>De boomhut is helemaal af. De kleuren en spullen mag hij blijven veranderen.</p>'}
     </section>
     <section><h3>Onderdelen en niveau</h3>
       ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}
@@ -1987,6 +2013,8 @@ function tekenKlussen() {
   });
   const alles = kb.klaar.length >= kb.lijst.length;
   $('#klus-tekst').textContent = alles ? 'Alle klussen van vandaag zijn klaar. Je mag gewoon verder spelen.' : kb.klaar.length ? `Nog ${kb.lijst.length - kb.klaar.length} klussen. Ongeveer ${Math.max(3, (kb.lijst.length - kb.klaar.length) * 3)} minuten.` : 'Vier korte klussen, samen ongeveer 10 minuten.';
+  const bw = $('#bouw-regel'), bh = st.bh; bw.hidden = !bhOver(bh); bw.classList.toggle('roept', bh.beurt > 0);
+  bw.innerHTML = `<img src="assets/bh_dak_${BOOMHUT.kleuren[bh.dak]}.webp" alt=""><span>${bh.beurt ? 'Je bouwbeurt is klaar. Ga naar de boomhut.' : bh.dag === dagNr() ? 'Vandaag gebouwd. Morgen mag je weer.' : 'Na je eerste klus mag je bouwen aan de boomhut.'}</span>`;
   const b = $('#btn-klus'); b.textContent = alles ? 'Klaar' : kb.klaar.length ? 'Verder' : 'Begin'; b.disabled = alles;
 }
 function startVolgendeKlus() {
@@ -1999,6 +2027,7 @@ function eindeKlus() {
   const kb = st.klussen, i = sessie.klus.i;
   if (!kb.klaar.includes(i)) kb.klaar.push(i);
   const alles = kb.klaar.length >= kb.lijst.length;
+  const beurt = geefBouwbeurt();
   let beloning = '';
   if (alles && !kb.beloond) {
     kb.beloond = true; st.munten += 10; zetOpVeld({ t: 'kist' }, 24); zetOpVeld({ t: 'kist' }, 24);
@@ -2009,9 +2038,10 @@ function eindeKlus() {
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/${alles ? 'kist' : PLEK[sessie.ond].img}.webp" alt="">
     <h3>${alles ? 'Alle klussen klaar!' : 'Klus klaar!'}</h3>
     <p>Je verdiende <b>${sessie.energie} energie</b>.${alles ? '' : ` Nog ${kb.lijst.length - kb.klaar.length} ${kb.lijst.length - kb.klaar.length === 1 ? 'klus' : 'klussen'} te gaan.`}</p>
-    ${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
-    <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+    ${beurt ? '<p>Je hebt een <b>bouwbeurt</b> verdiend voor je boomhut.</p>' : ''}${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
+    <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}${st.bh.beurt ? '<button class="knop knop-licht" id="naar-hut">Bouw aan de boomhut</button>' : ''}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#oefen-status').innerHTML = '';
+  const hut = $('#naar-hut'); if (hut) hut.addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); openBoomhut(); });
   if (!alles) $('#klus-verder').addEventListener('click', () => startVolgendeKlus());
   $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (alles) lisa('Super gedaan. Alle klussen van vandaag zijn klaar. Je mag nog verder spelen als je zin hebt.'); });
   (alles ? $('#naar-veld') : $('#klus-verder')).focus();
@@ -2029,8 +2059,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    const [bn, bd, bv, bheb, baan] = String(s.bh || '').split('.').map(x => +x || 0);
-    st.bh = { n: Math.min(BOOMHUT.delen.length, bn || 0), dak: BOOMHUT.kleuren[bd] ? bd : 0, vlag: BOOMHUT.kleuren[bv] ? bv : 0, heb: bheb || 0, aan: baan || 0 };
+    st.bh = leesBh(s.bh);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -2072,6 +2101,7 @@ function start() {
   const nq = (q.get('niveau') || '').toUpperCase();
   if (NIVEAUS.includes(nq)) [st.tafels, ...Object.values(st.ond)].forEach(o => { o.niv = NIVEAUS.indexOf(nq); o.start = o.niv; o.hist = []; });
   $('#spelernaam').textContent = SPELER;
+  geefBouwbeurt(); // ook als de eerste klus van vandaag al klaar was
   bouwVeld(); tekenPlekken(); tekenAlles();
   if (!st.introGezien) speelIntro(0); else lisa(`Welkom terug, ${SPELER}! ${standaardTip()}`);
   geladen = true; bewaarNu(); tekenCodeTip();

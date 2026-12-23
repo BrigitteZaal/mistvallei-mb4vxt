@@ -595,3 +595,14 @@ button.pil { cursor: pointer; }
 @keyframes bh-zwaai { 20% { transform: rotate(9deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 100% { transform: none; } }
 @media (max-width: 620px) { .bh-scherm { grid-template-columns: minmax(0, 1fr); gap: 12px; } .bh-links .bh-plaat { max-width: 250px; } }
 @media (prefers-reduced-motion: reduce) { .bh-nieuw, .bh-zwaai { animation: none; } }
+
+/* ---------- dagelijkse bouwbeurt ---------- */
+.bouw-regel { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 6px 12px; text-align: left; font-family: var(--tekst); font-size: .95rem; font-weight: 700; line-height: 1.25; color: var(--inkt); background: #fff; border: 2px solid #e5cf9a; border-radius: 12px; cursor: pointer; }
+.bouw-regel[hidden] { display: none; }
+.bouw-regel img { width: 44px; flex: none; }
+.bouw-regel.roept { background: #fff3cf; border-color: var(--oranje-donker); }
+.bouw-regel:focus-visible { outline: 3px solid #2f7fd8; outline-offset: 2px; }
+.bh-beurt { margin: 4px 0 8px; padding: 8px 12px; background: #e6f4d8; border-radius: 10px; font-weight: 700; }
+.bh-planning { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.bh-planning li { display: flex; flex-direction: column; padding: 6px 10px; background: #f6efdf; border-radius: 8px; font-size: .92rem; line-height: 1.3; }
+.bh-planning li.vandaag { outline: 2px solid var(--oranje); }
