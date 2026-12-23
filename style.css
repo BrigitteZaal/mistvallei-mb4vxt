@@ -562,3 +562,36 @@ button.pil { cursor: pointer; }
 @keyframes geb-nieuw { 0% { transform: scale(.8); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
 @media (max-width: 560px) { .gebouw-scherm { grid-template-columns: 1fr; justify-items: center; gap: 8px; } .geb-foto { width: 130px; } .geb-rechts { width: 100%; } .geb-groot { width: 72px; height: 72px; } .recept .knop { white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { .geb-nieuw { animation: none; } }
+
+/* ---------- boomhut ---------- */
+.bh-plaat { position: relative; aspect-ratio: 1040 / 1306; width: 100%; }
+.bh-laag { position: absolute; height: auto; pointer-events: none; }
+.bh-laag.bh-tik { pointer-events: auto; cursor: pointer; }
+.bh-kaart { width: 100%; margin-top: 8px; flex-direction: row; gap: 14px; padding: 8px 14px; text-align: left; }
+.bh-kaart .bh-plaat { width: 112px; flex: none; }
+.bh-tekst { display: flex; flex-direction: column; gap: 3px; }
+.bh-kaart .plek-naam { font-size: 1.1rem; }
+.bh-kaart .geb-stand { font-size: .95rem; }
+.bh-scherm { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+.bh-links { background: linear-gradient(#cfeafa 0 86%, #9fce62 86%); border: 2px solid #e5cf9a; border-radius: 16px; padding: 6px 10px; }
+.bh-links .bh-plaat { max-width: 400px; margin: 0 auto; }
+.bh-rechts h3 { font-family: var(--kop); font-size: 1.35rem; margin: 0 0 4px; line-height: 1.15; }
+.bh-rechts .klein { margin: 12px 0 0; font-size: .92rem; } .bh-rechts .bh-stap { margin: 0 0 8px; }
+.bh-rechts > .knop { margin-top: 10px; }
+.bh-spullen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.bh-ding { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 3px; background: #fff; border: 2px solid #e5cf9a; border-radius: 12px; box-shadow: 0 3px 0 #e5cf9a; color: var(--inkt); font-family: var(--tekst); font-size: .82rem; line-height: 1.15; cursor: pointer; }
+.bh-ding > img { width: 52px; height: 52px; object-fit: contain; }
+.bh-ding.aan { background: #e6f4d8; border-color: #58a83c; box-shadow: 0 3px 0 #58a83c; }
+.bh-ding:disabled { cursor: default; } .bh-ding:disabled > img { opacity: .5; }
+.bh-prijs { display: flex; align-items: center; gap: 3px; font-family: var(--kop); font-weight: 800; font-size: 1rem; color: #a34a0c; } .bh-prijs img { width: 20px; height: 20px; }
+.bh-verven { margin-top: 14px; display: grid; gap: 8px; }
+.bh-verf { display: flex; align-items: center; gap: 10px; font-family: var(--kop); font-weight: 800; } .bh-verf > span { width: 42px; } .bh-verf > div { display: flex; gap: 8px; }
+.bh-kleur { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #4d2c14; cursor: pointer; padding: 0; }
+.bh-kleur[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--oranje); }
+.bh-rood { background: #f2392c; } .bh-blauw { background: #3d8fe6; } .bh-groen { background: #4aa83c; } .bh-geel { background: #ffd23f; } .bh-paars { background: #9b5fd0; }
+.bh-ding:focus-visible, .bh-kleur:focus-visible, .bh-kaart:focus-visible { outline: 3px solid #2f7fd8; outline-offset: 3px; }
+.bh-nieuw { animation: geb-nieuw .6s ease; }
+.bh-zwaai { transform-origin: 50% 0; animation: bh-zwaai .9s ease; }
+@keyframes bh-zwaai { 20% { transform: rotate(9deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 100% { transform: none; } }
+@media (max-width: 620px) { .bh-scherm { grid-template-columns: minmax(0, 1fr); gap: 12px; } .bh-links .bh-plaat { max-width: 250px; } }
+@media (prefers-reduced-motion: reduce) { .bh-nieuw, .bh-zwaai { animation: none; } }

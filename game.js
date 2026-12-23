@@ -48,6 +48,20 @@ const GEBOUWEN = [
     { k: 'schapenkaas', naam: 'schapenkaas', een: 'een schapenkaas', prijs: 22, land: 4, e: 3, op: [], bij: ['schaap', 3] },
   ] },
 ];
+/* De boomhut: vijf delen op volgorde, daarna kleuren en spullen. Volgorde nooit veranderen (staat zo in de opslag), alleen achteraan aanvullen. */
+const BOOMHUT = {
+  delen: [
+    { k: 'vloer', naam: 'de vloer', munten: 10, hout: 4 }, { k: 'wand', naam: 'de wanden', munten: 20, hout: 5 }, { k: 'dak', naam: 'het dak', munten: 25, hout: 4 },
+    { k: 'ladder', naam: 'de touwladder', munten: 15, hout: 2 }, { k: 'vlag', naam: 'de vlag', munten: 10, hout: 1 },
+  ],
+  kleuren: ['rood', 'blauw', 'groen', 'geel', 'paars'],
+  spullen: [
+    { k: 'vogelhuis', naam: 'Vogelhuisje', munten: 15 }, { k: 'lantaarn', naam: 'Lantaarn', munten: 20 }, { k: 'hangmat', naam: 'Hangmat', munten: 25 },
+    { k: 'band', naam: 'Bandschommel', munten: 25 }, { k: 'kijker', naam: 'Verrekijker', munten: 30 }, { k: 'gitaar', naam: 'Gitaar', munten: 30 },
+  ],
+  lagen: ['boom', 'band', 'hangmat', 'vogelhuis', 'vloer', 'wand', 'vlag', 'dak', 'gitaar', 'kijker', 'lantaarn', 'ladder'],
+  plek: {"vloer": [12.15, 42.7, 62.5], "wand": [25.13, 28.84, 35.58], "dak": [16.0, 12.2, 53.85], "ladder": [31.57, 52.85, 15.58], "vlag": [41.09, 0.71, 10.0], "lantaarn": [19.36, 28.23, 5.96], "kijker": [60.52, 43.51, 12.5], "gitaar": [15.32, 40.44, 8.46], "hangmat": [6.35, 57.15, 24.04], "band": [73.08, 53.38, 14.42], "vogelhuis": [5.77, 80.47, 16.35], "boom": [0.96, 16.23, 98.08]}, // links, boven, breedte in procenten
+};
 const MUNTWAARDE = [1, 3, 10, 30, 100];
 const VAST = {
   rots:   { tik: 2, geeft: 'steen', naam: 'rots' },
@@ -160,6 +174,7 @@ const st = {
   lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0, hks: 0,
   ond: {}, klussen: null, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
+  bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits)
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
 const TAAL_KEYS = Object.keys(window.MV_TAAL || {});
@@ -210,14 +225,17 @@ function leesLand(t) {
   });
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
+/* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
+const BEKEND = 'v e m h s gb bh la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+let vreemd = {};
 function bewaarNu() {
   if (!geladen) return; // nooit een half geladen of net geleegde boerderij bewaren
   try {
     // heeft een ander tabblad intussen verder gespeeld? Bewaar die stand dan eerst als kopie.
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
-      v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      ...vreemd, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan].join('.'), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -301,7 +319,7 @@ function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad()
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
-  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen();
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut();
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -329,6 +347,7 @@ function speelIntro(n = 0) {
 function standaardTip() {
   const af = st.geb.findIndex(gebKlaar); if (af >= 0) return `${eersteHoofd(GEBOUWEN[af].recepten[st.geb[af].p].naam)} klaar! Tik op ${lidwoord(GEBOUWEN[af].naam)} om te verkopen.`;
   const maak = st.geb.findIndex((g, i) => kanRepareren(i)); if (maak >= 0) return `Je hebt genoeg hout en steen voor ${lidwoord(GEBOUWEN[maak].naam)}. Tik op het kapotte gebouw.`;
+  if (kanBouwen() && Math.random() < .5) return `Je kunt verder bouwen aan je boomhut. Je hebt genoeg voor ${BOOMHUT.delen[st.bh.n].naam}.`;
   if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
   if (st.klussen && st.klussen.dag === vandaag() && st.klussen.klaar.length < st.klussen.lijst.length && Math.random() < .5) return 'Op het klussenbord staan de klussen van vandaag. Tik op Begin of Verder.';
@@ -1555,10 +1574,66 @@ function openGebouw(i) {
     g.p = n; g.v = goedTotaal() + PRODUCT_GOED; tekenAlles(); bewaarNu(); geluid.plop(); openGebouw(i);
   }));
 }
+/* ======================================================================
+   DE BOOMHUT: vijf delen bouwen, daarna versieren
+   ====================================================================== */
+const heeftBit = (getal, i) => !!(getal & (1 << i));
+function kanBouwen() { const d = BOOMHUT.delen[st.bh.n]; return !!d && st.munten >= d.munten && st.hout >= d.hout; }
+const eisBalk = (img, heb, nodig, tekst) => `<div class="land-eis ${heb >= nodig ? 'ok' : ''}"><img src="assets/${img}.webp" alt=""><div><span>${Math.min(heb, nodig)} van ${nodig} ${tekst}</span><div class="balk"><div class="balk-vul" style="width:${Math.min(100, heb / nodig * 100)}%"></div></div></div></div>`;
+function boomhutTekening(nieuw = '') {
+  const b = st.bh;
+  const zie = k => { const d = BOOMHUT.delen.findIndex(x => x.k === k); if (d >= 0) return d < b.n; const s = BOOMHUT.spullen.findIndex(x => x.k === k); return s < 0 || heeftBit(b.aan, s); };
+  return `<div class="bh-plaat">${BOOMHUT.lagen.filter(zie).map(k => {
+    const [l, t, w] = BOOMHUT.plek[k], kl = k === 'dak' || k === 'vlag' ? '_' + BOOMHUT.kleuren[b[k]] : '';
+    return `<img class="bh-laag${k === nieuw ? ' bh-nieuw' : ''}" data-laag="${k}" src="assets/bh_${k}${kl}.webp" alt="" draggable="false" style="left:${l}%;top:${t}%;width:${w}%">`;
+  }).join('')}</div>`;
+}
+function tekenBoomhut() {
+  const el = $('#boomhut'); if (!el) return;
+  const d = BOOMHUT.delen[st.bh.n], n = BOOMHUT.delen.length;
+  const tekst = !d ? 'Versier je boomhut' : kanBouwen() ? `Bouw ${d.naam}` : st.bh.n ? `${st.bh.n} van ${n} delen klaar` : 'Deze boom wacht op een hut';
+  el.classList.toggle('roept', kanBouwen());
+  el.innerHTML = `${boomhutTekening()}<span class="bh-tekst"><span class="plek-naam">De boomhut</span><span class="geb-stand">${tekst}</span></span>`;
+}
+function openBoomhut(nieuw = '') {
+  if (sessie) return;
+  const b = st.bh, d = BOOMHUT.delen[b.n];
+  openOefen('De boomhut'); $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`;
+  const verf = (wat, naam) => `<div class="bh-verf"><span>${naam}</span><div>${BOOMHUT.kleuren.map((k, i) => `<button class="bh-kleur bh-${k}" data-verf="${wat}" data-kl="${i}" aria-label="${naam} ${k}" aria-pressed="${b[wat] === i}"></button>`).join('')}</div></div>`;
+  let rechts;
+  if (d) rechts = `<h3>Bouw ${d.naam}</h3><p class="klein bh-stap">Deel ${b.n + 1} van ${BOOMHUT.delen.length}</p>${eisBalk('munt1', st.munten, d.munten, 'munten')}${eisBalk('hout', st.hout, d.hout, 'hout')}
+    <button class="knop knop-oranje" id="bh-bouw" ${kanBouwen() ? '' : 'disabled'}>Bouw</button><p class="klein">Munten verdien je met bestellingen en klussen. Hout krijg je van boomstronken.</p>`;
+  else rechts = `<h3>Kies spullen</h3><div class="bh-spullen">${BOOMHUT.spullen.map((x, i) => {
+    const heb = heeftBit(b.heb, i), aan = heeftBit(b.aan, i);
+    return `<button class="bh-ding ${heb ? 'heb' : ''} ${aan ? 'aan' : ''}" data-ding="${i}" ${heb || st.munten >= x.munten ? '' : 'disabled'} ${heb ? `aria-pressed="${aan}"` : ''}><img src="assets/bh_${x.k}.webp" alt=""><b>${x.naam}</b>${heb ? `<span>${aan ? 'Haal weg' : 'Zet neer'}</span>` : `<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${x.munten}</span>`}</button>`;
+  }).join('')}</div>`;
+  const kleur = `${b.n > 2 ? verf('dak', 'Dak') : ''}${b.n > 4 ? verf('vlag', 'Vlag') : ''}`;
+  body.innerHTML = `<div class="bh-scherm"><div class="bh-links">${boomhutTekening(nieuw)}</div><div class="bh-rechts">${rechts}${kleur ? `<div class="bh-verven">${kleur}</div>` : ''}</div></div>`;
+  const klaar = n => { tekenVoorraad(); bewaarNu(); openBoomhut(n); };
+  const k = $('#bh-bouw'); if (k) k.addEventListener('click', () => {
+    if (!kanBouwen()) return;
+    st.munten -= d.munten; st.hout -= d.hout; b.n++; geluid.kist(); klaar(d.k);
+  });
+  body.querySelectorAll('[data-verf]').forEach(x => x.addEventListener('click', () => { b[x.dataset.verf] = +x.dataset.kl; geluid.plop(); klaar(x.dataset.verf); }));
+  body.querySelectorAll('[data-ding]').forEach(x => x.addEventListener('click', () => {
+    const i = +x.dataset.ding, y = BOOMHUT.spullen[i];
+    if (!heeftBit(b.heb, i)) { if (st.munten < y.munten) return; st.munten -= y.munten; b.heb |= 1 << i; b.aan |= 1 << i; geluid.munt(); }
+    else { b.aan ^= 1 << i; geluid.plop(); }
+    klaar(heeftBit(b.aan, i) ? y.k : '');
+  }));
+  body.querySelectorAll('.bh-links [data-laag]').forEach(x => { if (BOOMHUT.spullen.some(y => y.k === x.dataset.laag)) { x.classList.add('bh-tik'); x.addEventListener('click', () => {
+    x.classList.remove('bh-nieuw', 'bh-zwaai'); void x.offsetWidth; x.classList.add('bh-zwaai');
+    if (x.dataset.laag === 'gitaar') [196, 247, 294, 392, 494, 587].forEach((f, i) => toon(f, .9, 'triangle', .12, 0, i * .07));
+    else if (x.dataset.laag === 'vogelhuis') [0, .16, .32].forEach(w => toon(2100, .09, 'sine', .1, 1.4, w));
+    else geluid.plop();
+  }); } });
+}
+$('#boomhut').addEventListener('click', () => openBoomhut());
+
 ['hout', 'steen'].forEach(x => $('#pil-' + x).addEventListener('click', () => {
   if (sessie) return;
   const i = st.geb.findIndex(g => !g.heel);
-  if (i < 0) lisa(`Je hebt ${st[x]} ${x}. Al je gebouwen zijn heel.`); else openGebouw(i);
+  if (i >= 0) openGebouw(i); else if (x === 'hout' && st.bh.n < BOOMHUT.delen.length) openBoomhut(); else lisa(`Je hebt ${st[x]} ${x}. Al je gebouwen zijn heel.`);
 }));
 $('#pil-energie').addEventListener('click', () => { if (!sessie) lisa(`Je hebt ${st.energie} energie. Meer energie verdien je met klussen en op de plekken van de boerderij.`); });
 
@@ -1951,7 +2026,11 @@ function start() {
   if (q.has('reset') && !resetGedaan[SID]) { resetGedaan[SID] = 1; wisOpslag(SID); }
   maakKopie(SID);
   const s = laad();
+  vreemd = {};
   if (s && !s.nieuw) {
+    Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
+    const [bn, bd, bv, bheb, baan] = String(s.bh || '').split('.').map(x => +x || 0);
+    st.bh = { n: Math.min(BOOMHUT.delen.length, bn || 0), dak: BOOMHUT.kleuren[bd] ? bd : 0, vlag: BOOMHUT.kleuren[bv] ? bv : 0, heb: bheb || 0, aan: baan || 0 };
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -2001,7 +2080,7 @@ function start() {
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
-  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb,
+  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh,
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
