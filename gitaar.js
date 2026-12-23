@@ -1,0 +1,320 @@
+/* De gitaarhoek: luisteren naar een echte gitaar.
+   Deel 1 (hier): rekenen aan geluid, zonder scherm. Deel 2: het scherm in de boomhut.
+   Het geluid wordt alleen op het apparaat zelf bekeken. Er wordt niets opgenomen of verstuurd. */
+(() => {
+const MIDI_LAAG = 40, MIDI_HOOG = 84;
+const SNAREN = [40, 45, 50, 55, 59, 64]; // E A D G B e
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+const midiVan = f => 69 + 12 * Math.log2(f / 440);
+/* grepen: fret per snaar van dik naar dun, x = niet spelen. De eerste is de greep van het blad, de andere tellen ook goed. */
+const GREPEN = {
+  Em: ['022000'], C: ['x32010', '032010'], G: ['xx0033', '320003', '320033'], D: ['xx0232', 'x00232'],
+  A: ['x02220', '002220'], Bm: ['xx0432', 'x24432'], E: ['022100'], Am: ['x02210'], open: ['000000'],
+};
+const greepNoten = g => [...g].map((c, i) => (c === 'x' ? null : SNAREN[i] + +c)).filter(x => x !== null);
+
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const h = len >> 1, wr = Math.cos(-2 * Math.PI / len), wi = Math.sin(-2 * Math.PI / len);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = i; k < i + h; k++) {
+        const xr = re[k + h] * cr - im[k + h] * ci, xi = re[k + h] * ci + im[k + h] * cr;
+        re[k + h] = re[k] - xr; im[k + h] = im[k] - xi; re[k] += xr; im[k] += xi;
+        const c = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = c;
+      }
+    }
+  }
+}
+const recht = v => { const g = v.reduce((a, b) => a + b, 0) / v.length; let s = 0; const r = v.map(x => { const y = x - g; s += y * y; return y; }); s = Math.sqrt(s) || 1; return r.map(x => x / s); };
+/* hoe sterk klinkt elke noot in dit stukje geluid (lengte: macht van 2) */
+function notenBeeld(d, sr) {
+  const n = d.length, re = new Float64Array(n), im = new Float64Array(n), v = [];
+  for (let i = 0; i < n; i++) re[i] = d[i] * (.5 - .5 * Math.cos(2 * Math.PI * i / n));
+  fft(re, im);
+  for (let m = MIDI_LAAG; m <= MIDI_HOOG; m++) {
+    const a = Math.round(hz(m - .35) * n / sr), b = Math.max(a, Math.round(hz(m + .35) * n / sr)); let x = 0;
+    for (let k = a; k <= b; k++) x = Math.max(x, Math.hypot(re[k], im[k]));
+    v.push(Math.sqrt(x));
+  }
+  return recht(v);
+}
+const MALLEN = Object.entries(GREPEN).flatMap(([naam, gs]) => gs.map(g => {
+  const v = new Array(MIDI_HOOG - MIDI_LAAG + 1).fill(0), bij = (m, x) => { const i = Math.round(m) - MIDI_LAAG; if (i >= 0 && i < v.length) v[i] += x; };
+  greepNoten(g).forEach(m => { [1, .6, .4, .25, .15].forEach((w, h) => bij(m + 12 * Math.log2(h + 1), w)); if (m < 50) { bij(m - 1, .3); bij(m + 1, .3); } });
+  return { naam, v: recht(v.map(Math.sqrt)) };
+}));
+/* welk akkoord lijkt dit het meest? Geeft een cijfer per akkoord. */
+function akkoordCijfers(d, sr) {
+  const b = notenBeeld(d, sr), uit = {};
+  MALLEN.forEach(({ naam, v }) => { let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * b[i]; uit[naam] = Math.max(uit[naam] ?? -1, s); });
+  return uit;
+}
+const AK_MIN = .5, AK_SPELING = .04;
+function akkoordGoed(cijfers, wil) { return cijfers[wil] >= AK_MIN && cijfers[wil] >= Math.max(...Object.values(cijfers)) - AK_SPELING; }
+/* toonhoogte van één snaar (YIN). Geeft null als er geen duidelijke toon is. */
+function toonhoogte(d, sr) {
+  const W = d.length >> 1, tMin = Math.floor(sr / 1100), tMax = Math.min(W - 1, Math.ceil(sr / 70)), y = new Float64Array(tMax + 2);
+  let e = 0; for (let i = 0; i < d.length; i++) e += d[i] * d[i]; if (e / d.length < 1e-7) return null;
+  let som = 0, t = -1; y[0] = 1;
+  for (let tau = 1; tau <= tMax + 1; tau++) { let s = 0; for (let i = 0; i < W; i++) { const x = d[i] - d[i + tau]; s += x * x; } som += s; y[tau] = som ? s * tau / som : 1; }
+  for (let tau = tMin; tau <= tMax; tau++) if (y[tau] < .15) { while (tau < tMax && y[tau + 1] < y[tau]) tau++; t = tau; break; }
+  if (t < 0) return null;
+  const a = y[t - 1], b = y[t], c = y[t + 1], n = a - 2 * b + c;
+  return sr / (t + (n ? (a - c) / (2 * n) : 0));
+}
+/* hoort een nieuwe aanslag: het geluid wordt ineens duidelijk harder */
+function maakAanslag() {
+  let rij = [], vloer = -60, laatst = -9;
+  return (db, t) => {
+    vloer = db < vloer ? vloer + (db - vloer) * .3 : vloer + .02;
+    rij.push([t, db]); while (rij.length && rij[0][0] < t - .16) rij.shift();
+    const eerder = rij.filter(x => x[0] < t - .035); if (!eerder.length) return false;
+    const laag = Math.min(...eerder.map(x => x[1]));
+    if (db > -58 && db > Math.min(vloer, -30) + 10 && db - laag > 5 && t - laatst > .22) { laatst = t; return true; }
+    return false;
+  };
+}
+/* sterren voor spelen op de tel. slagen = [{ goed, af }] met af = seconden naast de tel, of null als er niets klonk.
+   De vaste vertraging van het apparaat tellen we niet mee: het gaat om gelijkmatig spelen. */
+function telScore(slagen) {
+  const af = slagen.filter(Boolean).map(s => s.af).sort((a, b) => a - b); if (af.length < 3) return { sterren: 0, gehoord: af.length };
+  const vast = Math.max(-.05, Math.min(.25, af[af.length >> 1]));
+  let p = 0, tel = 0, akk = 0;
+  slagen.forEach(s => { if (!s) return; const x = Math.abs(s.af - vast), t = x <= .15 ? 1 : x <= .32 ? .5 : 0; tel += t; akk += s.goed ? 1 : 0; p += (s.goed ? .6 : 0) + .4 * t; });
+  const deel = p / slagen.length;
+  return { sterren: deel >= .85 && akk / slagen.length >= .85 ? 3 : deel >= .6 ? 2 : 1, deel, gehoord: af.length, opTel: tel / slagen.length, akkoord: akk / slagen.length };
+}
+
+/* ======================================================================
+   Deel 2: het scherm
+   ====================================================================== */
+const SNAARNAAM = ['E', 'A', 'D', 'G', 'B', 'e'];
+const VINGERS = { C: ' rm w ', D: '   wrm' }; // per snaar van dik naar dun; w = wijsvinger, m = middelvinger, r = ringvinger
+const TEMPO = [['Rustig', 50], ['Iets sneller', 62], ['Echt tempo', 83]];
+/* Volgorde nooit veranderen: de sterren worden op nummer bewaard. Alleen achteraan toevoegen. */
+const LESSEN = [
+  { soort: 'greep', akk: 'C', naam: 'De C-greep', kort: 'Eerst snaar voor snaar, dan aanslaan' },
+  { soort: 'wacht', rij: ['Em', 'C', 'G', 'D'], keer: 2, naam: 'De volgorde', kort: 'Het spel wacht op jou' },
+  { soort: 'tel', rij: ['Em', 'C', 'G', 'D'], keer: 3, tempo: 0, naam: 'Op de tel: rustig', kort: 'Eén keer aanslaan per maat' },
+  { soort: 'tel', rij: ['Em', 'C', 'G', 'D'], keer: 3, tempo: 1, naam: 'Op de tel: iets sneller', kort: 'Zoals meespelen op 75%' },
+  { soort: 'tel', rij: ['Em', 'C', 'G', 'D'], keer: 3, tempo: 2, naam: 'Op de tel: echt tempo', kort: 'Even snel als het liedje' },
+  { soort: 'wijs', groepen: [[[5, 7], [5, 8]], [[5, 5], [5, 7]], [[5, 3], [5, 5]], [[5, 2], [5, 3], [5, 2]], [[4, 3], [4, 3], [4, 0]]], naam: 'Het melodietje', kort: 'Noot voor noot, in je eigen tempo' },
+];
+const LIEDJES = [{ naam: 'Zombie', van: 'The Cranberries', lessen: [0, 1, 2, 3, 4, 5] }];
+const leesGi = t => { const [dag, keer, s] = String(t || '').split('.'); return { dag: +dag || 0, keer: +keer || 0, s: [...(s || '')].map(x => Math.min(3, +x || 0)) }; };
+const giTekst = g => (g.keer || g.dag ? [g.dag, g.keer, g.s.map(x => x || 0).join('')].join('.') : '');
+
+let C = null, mic = null, stap = null, doofTot = 0, opStart = 0; // C = wat het spel meegeeft, mic = de microfoon, stap = wat er nu geoefend wordt
+const el = s => C.body.querySelector(s);
+const ster = (n, groot = '') => `<span class="gi-sterren ${groot}" role="img" aria-label="${n} van 3 sterren">${[1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= n ? 'aan' : ''}" aria-hidden="true"><path d="M12 2l3 6.6 7.2.8-5.4 4.8 1.6 7.1L12 17.6 5.6 21.3l1.6-7.1L1.8 9.4 9 8.6z"/></svg>`).join('')}</span>`;
+const zeg = (t, soort = '') => { const b = el('#gi-zeg'); if (b && (b.textContent !== t || b.dataset.s !== soort)) { b.textContent = t; b.dataset.s = soort; b.className = 'gi-zeg ' + soort; } };
+
+function greepPlaat(naam, wijs = -1) {
+  const g = GREPEN[naam][0], v = VINGERS[naam] || '', x = i => 16 + i * 18, y = f => 26 + f * 23;
+  let s = `<svg class="gi-greep" viewBox="0 0 122 142" role="img" aria-label="Greep ${naam}: ${[...g].map((c, i) => `${SNAARNAAM[i]} ${c === 'x' ? 'niet spelen' : c === '0' ? 'los' : 'vakje ' + c}`).join(', ')}">`;
+  for (let f = 0; f < 5; f++) s += `<line x1="16" x2="106" y1="${y(f)}" y2="${y(f)}" class="${f ? 'fret' : 'top'}"/>`;
+  for (let i = 0; i < 6; i++) s += `<line x1="${x(i)}" x2="${x(i)}" y1="26" y2="118" class="snaar ${i === wijs ? 'nu' : ''}" stroke-width="${2.8 - i * .3}"/><text x="${x(i)}" y="136" class="${i === wijs ? 'nu' : ''}">${SNAARNAAM[i]}</text>`;
+  [...g].forEach((c, i) => { s += c === 'x' ? `<text x="${x(i)}" y="18" class="kruis">×</text>` : c === '0' ? `<circle cx="${x(i)}" cy="13" r="4.5" class="los"/>` : `<circle cx="${x(i)}" cy="${y(+c - .5)}" r="8.5" class="vinger"/>${(v[i] || ' ') !== ' ' ? `<text x="${x(i)}" y="${y(+c - .5) + 4}" class="letter">${v[i]}</text>` : ''}`; });
+  return s + '</svg>';
+}
+const vingerUitleg = namen => (namen.some(n => VINGERS[n]) ? '<p class="klein gi-midden">w = wijsvinger, m = middelvinger, r = ringvinger. ×&nbsp;=&nbsp;niet&nbsp;spelen, rondje boven = losse snaar.</p>' : '<p class="klein gi-midden">×&nbsp;=&nbsp;niet&nbsp;spelen, rondje boven = losse snaar.</p>');
+
+/* ---------- voordoen: opgenomen gitaarsnaren ---------- */
+const SNAAR = {};
+function laadSnaren() {
+  const a = C.audio(); if (!a) return;
+  for (let m = 40; m <= 76; m += 3) if (!(m in SNAAR)) { SNAAR[m] = null; fetch(`assets/snaar_${m}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((j, n) => a.decodeAudioData(b, j, n))).then(b => { const d = b.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < .02) i++; SNAAR[m] = { b, s: i / b.sampleRate }; }).catch(() => { delete SNAAR[m]; }); }
+}
+let klinkt = [];
+function snaar(m, t, vol = .5) {
+  const a = C.audio(), k = 40 + 3 * Math.round((m - 40) / 3), o = SNAAR[k]; if (!a || !o) return;
+  const s = a.createBufferSource(), g = a.createGain(); s.buffer = o.b; s.playbackRate.value = Math.pow(2, (m - k) / 12); g.gain.value = vol; s.connect(g).connect(a.destination); s.start(t, o.s); klinkt.push(s); s.onended = () => { klinkt = klinkt.filter(x => x !== s); };
+}
+const stil = () => { klinkt.forEach(s => { try { s.stop(); } catch (e) {} }); klinkt = []; };
+function doeVoor(naam, t) { greepNoten(GREPEN[naam][0]).forEach((m, i) => snaar(m, t + i * .025, .32)); }
+function tik(t, hoog) { // hoge tik: die filteren we weg bij het luisteren
+  const a = C.audio(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = hoog ? 4200 : 3200;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .002); g.gain.exponentialRampToValueAtTime(.001, t + .045); o.connect(g).connect(a.destination); o.start(t); o.stop(t + .05);
+}
+
+/* ---------- microfoon ---------- */
+async function micAan() {
+  if (mic) return true;
+  const a = C.audio(), nr = ++opStart;
+  if (!a || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('geen');
+  const stroom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  if (nr !== opStart || !C.open()) { stroom.getTracks().forEach(t => t.stop()); return false; } // intussen weggegaan
+  const bron = a.createMediaStreamSource(stroom), lang = a.createAnalyser(), kort = a.createAnalyser(), l1 = a.createBiquadFilter(), l2 = a.createBiquadFilter(), nul = a.createGain();
+  lang.fftSize = 16384; kort.fftSize = 2048; [l1, l2].forEach(l => { l.type = 'lowpass'; l.frequency.value = 900; }); nul.gain.value = 0;
+  bron.connect(lang); bron.connect(l1); l1.connect(l2); l2.connect(kort); lang.connect(nul); kort.connect(nul); nul.connect(a.destination);
+  mic = { stroom, bron, nul, lang, kort, dl: new Float32Array(16384), dk: new Float32Array(2048), aanslag: maakAanslag(), wacht: 0, slagT: 0, laatst: a.currentTime };
+  stroom.getTracks().forEach(t => t.addEventListener('ended', () => { if (mic && mic.stroom === stroom) { stop(); if (C.open()) menu(); } }));
+  mic.klok = setInterval(luister, 20); return true;
+}
+function micUit() { opStart++; if (!mic) return; clearInterval(mic.klok); mic.stroom.getTracks().forEach(t => t.stop()); try { mic.bron.disconnect(); mic.nul.disconnect(); } catch (e) {} mic = null; }
+function stop() { stap = null; stil(); micUit(); }
+function luister() {
+  if (!C.open() || document.hidden) { const w = C.open(); stop(); if (w) menu(); return; }
+  if (!stap) return;
+  const a = C.audio(), nu = a.currentTime, m = mic;
+  m.kort.getFloatTimeDomainData(m.dk); let s = 0; for (const x of m.dk) s += x * x; const db = 10 * Math.log10(s / m.dk.length + 1e-12);
+  if (stap.elk) stap.elk(nu, a);
+  if (!stap || nu < doofTot) { m.wacht = 0; if (nu < doofTot) m.aanslag = maakAanslag(); return; }
+  if (m.aanslag(db, nu)) { m.wacht = m.slagT = nu; m.laatst = nu; if (stap.slag) stap.slag(nu); }
+  if (stap && stap.akkoord && m.wacht && nu - m.wacht > .38) { const t = m.wacht; m.wacht = 0; m.lang.getFloatTimeDomainData(m.dl); stap.akkoord(akkoordCijfers(m.dl, a.sampleRate), t); }
+  if (stap && stap.toon) { m.lang.getFloatTimeDomainData(m.dl); const f = db > -62 && nu - m.slagT > .11 ? toonhoogte(m.dl.subarray(16384 - 4096), a.sampleRate) : null; stap.toon(f ? midiVan(f) : null, nu); }
+  if (stap && !stap.tel && nu - m.laatst > 9) { m.laatst = nu; zeg('Ik hoor niets. Speel iets harder of ga dichter bij het apparaat zitten.'); }
+}
+
+/* ---------- menu ---------- */
+function menu(na = -1) {
+  stap = null; stil(); const g = C.gi(); C.openOefen('De gitaarhoek');
+  if (!mic) {
+    C.body.innerHTML = `<div class="gi-scherm gi-begin"><img src="assets/bh_gitaar.webp" alt=""><div><h3>Pak je gitaar</h3><p>Het spel luistert mee als jij speelt. Daarvoor moet de microfoon aan.</p><p class="klein">Het geluid blijft op dit apparaat. Er wordt niets opgenomen.</p>
+      <div class="gi-knoppen"><button class="knop knop-oranje" id="gi-mic">Zet de microfoon aan</button><button class="knop knop-licht" id="gi-terug">Naar de boomhut</button></div><p id="gi-zeg" class="gi-zeg" aria-live="polite"></p></div></div>`;
+    el('#gi-mic').addEventListener('click', async e => {
+      const b = e.currentTarget; b.disabled = true; zeg('Kies in het venster voor toestaan.'); laadSnaren();
+      try { if (await micAan()) menu(); } catch (f) { b.disabled = false; zeg(f && f.name === 'NotAllowedError' ? 'De microfoon mag nog niet aan. Vraag een volwassene om hem toe te staan bij de instellingen van deze site.' : 'Ik kan geen microfoon vinden. Vraag een volwassene om hulp.', 'mis'); }
+    });
+  } else {
+    C.body.innerHTML = `<div class="gi-scherm"><button class="gi-les gi-stem" id="gi-stem"><b>Stemmen</b><span>Doe dit altijd eerst</span></button>
+      ${LIEDJES.map(l => `<h3>${l.naam} <span class="klein">${l.van}</span></h3><div class="gi-lessen">${l.lessen.map(i => `<button class="gi-les ${i === na ? 'net' : ''}" data-les="${i}"><b>${LESSEN[i].naam}</b><span>${LESSEN[i].kort}</span>${ster(g.s[i] || 0)}</button>`).join('')}</div>`).join('')}
+      <div class="gi-knoppen"><button class="knop knop-licht" id="gi-terug">Naar de boomhut</button></div></div>`;
+    el('#gi-stem').addEventListener('click', stemmen);
+    C.body.querySelectorAll('[data-les]').forEach(b => b.addEventListener('click', () => les(+b.dataset.les)));
+  }
+  el('#gi-terug').addEventListener('click', () => { stop(); C.terug(); });
+  C.body.parentElement.scrollTop = 0;
+}
+const les = i => ({ greep: lesGreep, wacht: lesWacht, tel: lesTel, wijs: lesWijs })[LESSEN[i].soort](i);
+const onder = (extra = '') => `<p id="gi-zeg" class="gi-zeg" aria-live="polite"></p><div class="gi-knoppen">${extra}<button class="knop knop-licht" id="gi-menu">Terug</button></div>`;
+function kader(titel, html, extra) { C.openOefen(titel); C.body.innerHTML = `<div class="gi-scherm">${html}${onder(extra)}</div>`; el('#gi-menu').addEventListener('click', () => menu()); C.body.parentElement.scrollTop = 0; if (mic) { mic.laatst = C.audio().currentTime; mic.wacht = 0; } }
+
+/* ---------- stemmen ---------- */
+function stemmen() {
+  let nr = 0, goed = 0, rij = [], klaar = new Set(), wissel = 0;
+  kader('Stemmen', `<p class="gi-midden"><b id="gi-welke"></b></p><div class="gi-meter" aria-hidden="true"><i class="midden"></i><i class="wijzer" id="gi-wijzer"></i></div><div class="gi-lh" aria-hidden="true"><span>te laag</span><span>goed</span><span>te hoog</span></div>
+    <div class="gi-snaren">${SNAARNAAM.map((n, i) => `<button class="gi-snaar" data-snaar="${i}" aria-label="Snaar ${n}${i === 0 ? ', de dikste' : i === 5 ? ', de dunste' : ''}">${n}</button>`).join('')}</div>`, '<button class="knop knop-licht" id="gi-hoor">Luister</button>');
+  const zet = i => { nr = i; goed = 0; rij = []; wissel = 0; el('#gi-welke').textContent = `Speel de ${i === 0 ? 'dikste snaar' : i === 5 ? 'dunste snaar' : 'snaar'} ${SNAARNAAM[i]}`; C.body.querySelectorAll('[data-snaar]').forEach(b => { const k = +b.dataset.snaar; b.setAttribute('aria-pressed', k === i); b.classList.toggle('klaar', klaar.has(k)); }); el('#gi-wijzer').style.left = '50%'; el('#gi-wijzer').className = 'wijzer'; };
+  C.body.querySelectorAll('[data-snaar]').forEach(b => b.addEventListener('click', () => { zet(+b.dataset.snaar); zeg('Laat de snaar rustig klinken.'); }));
+  el('#gi-hoor').addEventListener('click', () => { const t = C.audio().currentTime; stil(); snaar(SNAREN[nr], t + .03, .7); doofTot = t + 2.3; });
+  zet(0); zeg('Laat de snaar rustig klinken. Vraag hulp bij het draaien.');
+  stap = { toon: (m, nu) => {
+    if (wissel) { if (nu > wissel) { const v = [1, 2, 3, 4, 5].map(k => (nr + k) % 6).find(k => !klaar.has(k)); if (v === undefined) { wissel = 0; stap.toon = null; zeg('Je gitaar is gestemd. Je kunt gaan spelen.', 'goed'); } else { zet(v); zeg('Mooi. Nu de volgende snaar.', 'goed'); } } return; }
+    if (m === null) { rij = []; return; }
+    rij.push((m - SNAREN[nr]) * 100); if (rij.length > 7) rij.shift(); if (rij.length < 5) return;
+    const c = [...rij].sort((a, b) => a - b)[rij.length >> 1], w = el('#gi-wijzer'); mic.laatst = nu;
+    if (Math.max(...rij) - Math.min(...rij) > 60) { goed = 0; return; }
+    if (Math.abs(c) > 250) { goed = 0; zeg(`Dit lijkt een andere snaar. Zoek de snaar ${SNAARNAAM[nr]}.`); return; }
+    w.style.left = 50 + Math.max(-46, Math.min(46, c * .9)) + '%'; const ok = Math.abs(c) <= 7; w.classList.toggle('ok', ok);
+    if (ok) { if (++goed >= 12) { klaar.add(nr); C.body.querySelector(`[data-snaar="${nr}"]`).classList.add('klaar'); zeg('Deze snaar is goed.', 'goed'); wissel = nu + 1.1; } else zeg('Bijna. Laat hem nog even klinken.'); }
+    else { goed = 0; zeg(c < 0 ? 'Te laag. Draai de snaar een klein beetje strakker.' : 'Te hoog. Draai de snaar een klein beetje losser.'); }
+  } };
+}
+
+/* ---------- uitslag ---------- */
+function uitslag(i, sterren, tip) {
+  const g = C.gi(), oud = g.s[i] || 0; stap = null; stil();
+  if (sterren) { while (g.s.length < i) g.s.push(0); g.s[i] = Math.max(oud, sterren); g.dag = C.dag(); g.keer++; C.bewaar(); }
+  const volg = LIEDJES.find(l => l.lessen.includes(i)).lessen, v = volg[volg.indexOf(i) + 1];
+  kader(LESSEN[i].naam, `<div class="gi-uitslag">${ster(sterren, 'groot')}<h3>${!sterren ? 'Ik heb je niet goed gehoord' : sterren > oud ? (oud ? 'Je hebt meer sterren dan eerst' : 'Mooi gespeeld') : sterren === 3 ? 'Weer drie sterren' : 'Goed geoefend'}</h3><p>${tip}</p>${oud > sterren && sterren ? `<p class="klein">Je beste score blijft staan: ${oud} sterren.</p>` : ''}</div>`,
+    `<button class="knop knop-oranje" id="gi-weer">Nog een keer</button>${sterren >= 2 && v !== undefined ? '<button class="knop knop-groen" id="gi-volgende">Volgende stap</button>' : ''}`);
+  el('#gi-weer').addEventListener('click', () => les(i)); const b = el('#gi-volgende'); if (b) b.addEventListener('click', () => les(v));
+  el('#gi-menu').replaceWith(Object.assign(document.createElement('button'), { className: 'knop knop-licht', id: 'gi-menu', textContent: 'Terug', onclick: () => menu(i) }));
+}
+const perKeer = (goed, n) => (goed / n >= .75 ? 3 : goed / n >= .4 ? 2 : 1);
+const TIP = { Em: 'Bij Em sla je alle snaren aan.', C: 'Bij C zet je de ringvinger vlak bij het streepje.', G: 'Bij G sla je alleen de vier dunste snaren aan.', D: 'Bij D sla je alleen de vier dunste snaren aan.' };
+function watMis(cijfers, wil) {
+  const [b, x] = Object.entries(cijfers).sort((p, q) => q[1] - p[1])[0];
+  if (x < AK_MIN) return 'Dit hoorde ik niet goed. Sla rustig aan en laat het klinken.';
+  return b === 'open' ? 'Ik hoor losse snaren. Duw je vingers iets steviger aan.' : b !== wil && LESSEN.some(l => (l.rij || []).includes(b)) ? `Dit lijkt op ${b}. Speel nu ${wil}.` : `Bijna. ${TIP[wil] || 'Kijk nog eens naar de greep.'}`;
+}
+const stippen = (n, breek = 0) => `<div class="gi-stippen" aria-hidden="true">${Array.from({ length: n }, (_, j) => `<i class="${breek && j && j % breek === 0 ? 'gat' : ''}"></i>`).join('')}</div>`;
+const stip = (j, k) => { const s = C.body.querySelectorAll('.gi-stippen i'); if (s[j]) s[j].classList.add(k); };
+/* gemeenschappelijk voor alle oefeningen waarbij het spel wacht */
+function wachtLes(i, n, teken) {
+  const w = { j: 0, eerste: 0, mis: false, wacht: 0 };
+  w.goed = (tekst, over) => { if (w.wacht) return; if (!w.mis && !over) w.eerste++; stip(w.j, w.mis || over ? 'half' : 'goed'); zeg(tekst, over ? '' : 'goed'); w.wacht = C.audio().currentTime + (over ? .1 : .7); };
+  w.elk = nu => { if (w.wacht && nu > w.wacht) { w.wacht = 0; w.mis = false; w.j++; if (w.j >= n) uitslag(i, perKeer(w.eerste, n), w.eerste === n ? 'Alles ging in één keer goed.' : 'Speel het nog eens. Steeds vaker in één keer goed, dat is het doel.'); else teken(w.j); } };
+  el('#gi-over').addEventListener('click', () => { stil(); w.goed('We gaan verder.', true); });
+  return w;
+}
+const HULP = '<button class="knop knop-licht" id="gi-hoor">Luister</button><button class="knop knop-licht" id="gi-over">Sla over</button>';
+const hoor = f => el('#gi-hoor').addEventListener('click', () => { const t = C.audio().currentTime; stil(); f(t + .03); doofTot = t + 2.3; });
+
+function lesGreep(i) {
+  const l = LESSEN[i], g = GREPEN[l.akk][0], los = [0, 1, 2, 3, 4, 5].filter(s => g[s] !== 'x'), n = los.length + 4;
+  kader(l.naam, `<div class="gi-les1"><div id="gi-plaat"></div><div><h3 id="gi-doe"></h3>${stippen(n, los.length)}</div></div>${vingerUitleg([l.akk])}`, HULP);
+  let slag = false, reeks = 0, fout = 0, vorig = 0;
+  const teken = j => { const s = los[j]; slag = false; reeks = fout = 0; el('#gi-plaat').innerHTML = greepPlaat(l.akk, s ?? -1); el('#gi-doe').textContent = s === undefined ? `Sla nu ${l.akk} aan` : `Laat je vingers staan. Speel snaar ${SNAARNAAM[s]}`; };
+  const w = wachtLes(i, n, teken);
+  hoor(t => (w.j < los.length ? snaar(SNAREN[los[w.j]] + +g[los[w.j]], t, .7) : doeVoor(l.akk, t)));
+  teken(0); zeg('Zet eerst je vingers neer. Speel daarna.');
+  stap = { elk: w.elk, slag: () => { slag = true; reeks = fout = 0; },
+    toon: m => { if (w.wacht || !slag || w.j >= los.length) return; if (m === null) return; const s = los[w.j], wil = SNAREN[s] + +g[s];
+      if (Math.abs(m - wil) < .5) { fout = 0; if (++reeks >= 3) w.goed('Die klinkt goed.'); } else { reeks = 0; if (Math.round(m) !== vorig) { vorig = Math.round(m); fout = 0; } if (++fout === 6) { w.mis = true; zeg(+g[s] && Math.abs(m - SNAREN[s]) < .5 ? 'Ik hoor de losse snaar. Duw je vinger iets steviger aan.' : `Dit is een andere toon. Zoek snaar ${SNAARNAAM[s]}.`, 'mis'); } } },
+    akkoord: c => { if (w.wacht || w.j < los.length) return; if (akkoordGoed(c, l.akk)) w.goed(`Dat is ${l.akk}. Haal je vingers los en zet ze opnieuw neer.`); else { w.mis = true; zeg(watMis(c, l.akk), 'mis'); } } };
+}
+function lesWacht(i) {
+  const l = LESSEN[i], rij = Array.from({ length: l.keer }, () => l.rij).flat();
+  kader(l.naam, `<div class="gi-duo"><div id="gi-nu"></div><div id="gi-straks"></div></div>${stippen(rij.length, l.rij.length)}${vingerUitleg(l.rij)}`, HULP);
+  const teken = j => duo(rij[j], rij[j + 1]), w = wachtLes(i, rij.length, teken);
+  hoor(t => doeVoor(rij[w.j], t)); teken(0); zeg('Sla één keer aan. Neem rustig de tijd.');
+  stap = { elk: w.elk, akkoord: c => { if (w.wacht) return; const wil = rij[w.j]; if (akkoordGoed(c, wil)) w.goed(`Dat is ${wil}.`); else { w.mis = true; zeg(watMis(c, wil), 'mis'); } } };
+}
+function duo(nu, straks) { el('#gi-nu').innerHTML = `<small>Nu</small><b>${nu}</b>${greepPlaat(nu)}`; el('#gi-straks').innerHTML = straks ? `<small>Straks</small><b>${straks}</b>${greepPlaat(straks)}` : '<small>Straks</small><b>Klaar</b>'; }
+function lesTel(i) {
+  const l = LESSEN[i], rij = Array.from({ length: l.keer }, () => l.rij).flat(), b = 60 / TEMPO[l.tempo][1];
+  kader(l.naam, `<div class="gi-duo"><div id="gi-nu"></div><div id="gi-straks"></div></div><div class="gi-tel" id="gi-tel" aria-hidden="true">${[1, 2, 3, 4].map(x => `<i>${x}</i>`).join('')}</div>${stippen(rij.length, l.rij.length)}`,
+    '<button class="knop knop-oranje" id="gi-start">Start</button><button class="knop knop-licht" id="gi-hoor">Luister eerst</button>');
+  duo(rij[0], rij[1]); const uitleg = 'Sla aan bij tel 1 en laat klinken. Je krijgt eerst vier tikken vooraf.'; zeg(uitleg);
+  const begin = voor => {
+    const a = C.audio(), t0 = a.currentTime + .15 + 4 * b, n = voor ? l.rij.length : rij.length, slagen = new Array(rij.length).fill(null), foutAk = {}; let gepland = -4, maat = -1, tel = 9; stil();
+    if (mic) { mic.wacht = 0; mic.aanslag = maakAanslag(); }
+    doofTot = voor ? t0 + n * 4 * b + 1 : 0; C.body.querySelectorAll('.gi-stippen i').forEach(x => x.classList.remove('goed', 'half', 'mis')); duo(rij[0], rij[1]);
+    el('#gi-start').hidden = true; el('#gi-hoor').hidden = true; zeg(voor ? 'Luister en kijk mee.' : 'Klaar? Tel mee.');
+    stap = { tel: true, elk: nu => {
+      while (gepland < n * 4 && t0 + gepland * b < nu + .12) { const t = Math.max(nu, t0 + gepland * b); tik(t, gepland % 4 === 0); if (voor && gepland >= 0 && gepland % 4 === 0) doeVoor(rij[gepland / 4], t); gepland++; }
+      const k = Math.floor((nu - t0) / b), j = Math.floor(k / 4), q = ((k % 4) + 4) % 4;
+      if (k >= -4 && k < n * 4 && k !== tel) { tel = k; [...el('#gi-tel').children].forEach((x, y) => x.classList.toggle('nu', y === q)); }
+      if (j !== maat && j >= 0 && j < n) { maat = j; duo(rij[j], voor && j === n - 1 ? null : rij[j + 1]); if (!voor && j === 0) zeg('Sla aan bij tel 1.'); }
+      if (!voor && j > 0) for (let y = 0; y < Math.min(j, n); y++) if (!slagen[y] && nu > t0 + (y * 4 + 3) * b) stip(y, 'mis');
+      if (nu > t0 + n * 4 * b + (voor ? .2 : -.3 * b)) { if (voor) lesTel(i); else klaar(); }
+    }, akkoord: (c, t) => {
+      if (voor) return; const x = Math.round((t - t0) / (4 * b)), af = t - t0 - x * 4 * b; if (x < 0 || x >= rij.length) return;
+      const goed = akkoordGoed(c, rij[x]), o = slagen[x]; if (o && (o.goed && !goed || o.goed === goed && Math.abs(o.af) <= Math.abs(af))) return;
+      slagen[x] = { goed, af }; const s = C.body.querySelectorAll('.gi-stippen i')[x]; s.classList.remove('goed', 'half', 'mis'); s.classList.add(goed ? 'goed' : 'half');
+    } };
+    const klaar = () => {
+      const r = telScore(slagen); slagen.forEach((s, y) => { if (!s || !s.goed) foutAk[rij[y]] = (foutAk[rij[y]] || 0) + 1; }); const erg = Object.entries(foutAk).sort((p, q) => q[1] - p[1])[0];
+      uitslag(i, r.sterren, !r.sterren ? 'Ga dichter bij het apparaat zitten en speel iets harder.' : r.akkoord < .8 && erg ? `Oefen de wissel naar ${erg[0]} nog eens los. ${TIP[erg[0]] || ''}` : r.opTel < .8 ? 'De akkoorden zijn goed. Tel hardop mee, dan kom je beter op tel 1.' : 'Je akkoorden klinken goed en je blijft mooi op de tel.');
+    };
+  };
+  el('#gi-start').addEventListener('click', () => begin(false)); el('#gi-hoor').addEventListener('click', () => begin(true)); stap = null;
+}
+function lesWijs(i) {
+  const l = LESSEN[i], noten = l.groepen.flat(), midi = ([s, f]) => SNAREN[s] + f; let x = 34, plek = [];
+  l.groepen.forEach(g => { g.forEach(() => { plek.push(x); x += 23; }); x += 8; });
+  const y = s => 14 + (5 - s) * 17;
+  kader(l.naam, `<h3 id="gi-doe" class="gi-midden"></h3><svg class="gi-tab" viewBox="0 0 ${x + 2} 114" role="img" aria-label="De noten van het melodietje">${SNAARNAAM.map((n, s) => `<text x="9" y="${y(s) + 4}" class="naam">${n}</text><line x1="20" x2="${x - 4}" y1="${y(s)}" y2="${y(s)}"/>`).join('')}${noten.map(([s, f], j) => `<g data-noot="${j}"><circle cx="${plek[j]}" cy="${y(s)}" r="10"/><text x="${plek[j]}" y="${y(s) + 5}">${f}</text></g>`).join('')}</svg><p class="klein gi-midden">Het getal is het vakje. 0 is een losse snaar.</p>`, HULP);
+  let slag = false, reeks = 0, fout = 0, vorig = 0;
+  const teken = j => { slag = false; reeks = fout = 0; const [s, f] = noten[j]; el('#gi-doe').textContent = `Snaar ${SNAARNAAM[s]}, ${f ? 'vakje ' + f : 'los'}`; C.body.querySelectorAll('[data-noot]').forEach((g, k) => g.setAttribute('class', k < j ? 'klaar' : k === j ? 'nu' : '')); };
+  const w = wachtLes(i, noten.length, teken), goedWas = w.goed; w.goed = (t, o) => { goedWas(t, o); w.wacht = Math.min(w.wacht, C.audio().currentTime + .12); };
+  el('#gi-hoor').addEventListener('click', () => { const t = C.audio().currentTime; stil(); let q = t + .05; const m = l.groepen.flat(); let k = 0; l.groepen.forEach(g => { g.forEach(() => { snaar(midi(m[k++]), q, .6); q += .42; }); q += .25; }); doofTot = q + 1.2; });
+  teken(0); zeg('Speel de noot die oplicht.');
+  stap = { elk: w.elk, slag: () => { slag = true; reeks = fout = 0; }, toon: m => {
+    if (w.wacht || !slag || m === null) return; const wil = midi(noten[w.j]), [s] = noten[w.j];
+    if (Math.abs(m - wil) < .5) { fout = 0; if (++reeks >= 3) w.goed('Goed.'); }
+    else { reeks = 0; if (Math.round(m) !== vorig) { vorig = Math.round(m); fout = 0; } if (++fout === 6) { w.mis = true; const f = Math.round(m) - SNAREN[s]; zeg(f >= 0 && f <= 12 ? `Dat klinkt als ${f ? 'vakje ' + f : 'de losse snaar'}. Zoek ${noten[w.j][1] ? 'vakje ' + noten[w.j][1] : 'de losse snaar'}.` : `Dit is een andere snaar. Zoek snaar ${SNAARNAAM[s]}.`, 'mis'); } }
+  } };
+}
+function open(ctx) { C = ctx; menu(); }
+function ouderTekst(tekst, naam, datum) {
+  const g = leesGi(tekst); if (!g.keer) return `<p>${naam} heeft hier nog niet geoefend. Tik in de boomhut op de gitaar om te beginnen.</p>`;
+  return `<p><b>${g.keer} keer</b> een oefening afgemaakt, het laatst op ${datum(g.dag)}.</p>${LIEDJES.map(l => `<p><b>${l.naam}</b></p><ul>${l.lessen.map(i => `<li>${LESSEN[i].naam}: ${g.s[i] ? `${g.s[i]} van 3 sterren` : 'nog niet gedaan'}</li>`).join('')}</ul>`).join('')}`;
+}
+window.MV_GITAAR = { hz, midiVan, SNAREN, GREPEN, greepNoten, akkoordCijfers, akkoordGoed, toonhoogte, maakAanslag, telScore, open, stop: () => { if (C) stop(); }, leesGi, giTekst, ouderTekst, toestand: () => ({ mic: !!mic, bezig: !!stap }) };
+})();

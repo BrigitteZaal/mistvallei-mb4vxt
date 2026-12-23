@@ -203,6 +203,7 @@ const st = {
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
   sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
+  gi: { dag: 0, keer: 0, s: [] }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -255,7 +256,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'v e m h s gb bh vj sf la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'v e m h s gb bh vj sf gi la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -279,7 +280,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -844,7 +845,7 @@ $('#oefen-sluit').addEventListener('click', () => sluitOefen());
 function openOefen(titel) { $('#oefen-titel').textContent = titel; oefen.hidden = false; document.body.style.overflow = 'hidden'; if (document.activeElement) document.activeElement.blur(); $('.oefen-doos').focus(); }
 function sluitOefen() {
   if (sessie && sessie.timer) clearInterval(sessie.timer);
-  oefen.hidden = true; document.body.style.overflow = ''; sessie = null;
+  oefen.hidden = true; document.body.style.overflow = ''; sessie = null; MV_GITAAR.stop();
   lisa(standaardTip()); tekenAlles(); bewaarNu();
 }
 
@@ -1668,7 +1669,8 @@ function openBoomhut(nieuw = '') {
     return `<button class="bh-ding ${heb ? 'heb' : ''} ${aan ? 'aan' : ''}" data-ding="${i}" ${heb || b.beurt || st.munten >= x.munten ? '' : 'disabled'} ${heb ? `aria-pressed="${aan}"` : ''}><img src="assets/bh_${x.k}.webp" alt=""><b>${x.naam}</b>${heb ? `<span>${aan ? 'Haal weg' : 'Zet neer'}</span>` : b.beurt ? '<span class="bh-prijs">Gratis</span>' : `<span class="bh-prijs"><img src="assets/munt1.webp" alt="munten">${x.munten}</span>`}</button>`;
   }).join('')}</div>`;
   const kleur = `${b.n > 2 ? verf('dak', 'Dak') : ''}${b.n > 4 ? verf('vlag', 'Vlag') : ''}`;
-  body.innerHTML = `<div class="bh-scherm"><div class="bh-links">${boomhutTekening(nieuw)}</div><div class="bh-rechts">${rechts}${kleur ? `<div class="bh-verven">${kleur}</div>` : ''}</div></div>`;
+  body.innerHTML = `<div class="bh-scherm"><div class="bh-links">${boomhutTekening(nieuw)}</div><div class="bh-rechts">${rechts}${kleur ? `<div class="bh-verven">${kleur}</div>` : ''}<button class="gi-ingang" id="bh-gitaar"><img src="assets/bh_gitaar.webp" alt=""><span><b>De gitaarhoek</b>Speel op je eigen gitaar</span></button></div></div>`;
+  $('#bh-gitaar').addEventListener('click', openGitaar);
   const klaar = n => { tekenVoorraad(); bewaarNu(); openBoomhut(n); };
   const k = $('#bh-bouw'); if (k) k.addEventListener('click', () => {
     if (!kanBouwen()) return;
@@ -1684,10 +1686,15 @@ function openBoomhut(nieuw = '') {
   }));
   body.querySelectorAll('.bh-links [data-laag]').forEach(x => { if (BOOMHUT.spullen.some(y => y.k === x.dataset.laag)) { x.classList.add('bh-tik'); x.addEventListener('click', () => {
     x.classList.remove('bh-nieuw', 'bh-zwaai'); void x.offsetWidth; x.classList.add('bh-zwaai');
-    if (x.dataset.laag === 'gitaar') [196, 247, 294, 392, 494, 587].forEach((f, i) => toon(f, .9, 'triangle', .12, 0, i * .07));
+    if (x.dataset.laag === 'gitaar') openGitaar();
     else if (x.dataset.laag === 'vogelhuis') [0, .16, .32].forEach(w => toon(2100, .09, 'sine', .1, 1.4, w));
     else geluid.plop();
   }); } });
+}
+function openGitaar() {
+  if (sessie) return;
+  $('#oefen-status').innerHTML = '';
+  MV_GITAAR.open({ body, openOefen, audio, gi: () => st.gi, bewaar: bewaarNu, dag: dagNr, open: () => !oefen.hidden && !!body.querySelector('.gi-scherm'), terug: () => openBoomhut() });
 }
 $('#boomhut').addEventListener('click', () => openBoomhut());
 $('#bouw-regel').addEventListener('click', () => (bhOver(st.bh) ? openBoomhut() : openVijver()));
@@ -2169,6 +2176,10 @@ function toonOuders(id) {
       <p>${sfS.n < SCHUUR.delen.length ? `<b>${sfS.n} van de ${SCHUUR.delen.length}</b> delen van de schuur zijn opgeknapt. Dat kost munten en steen.` : `De schuur is open. ${SPELERS[id].naam} heeft <b>${SCHUUR.spullen.filter((_, i) => heeftBit(sfS.heb, i)).length} van de ${SCHUUR.spullen.length}</b> spullen en ${sfS.lied.filter(l => l !== LIED_LEEG).length} van de 3 liedjes gevuld.`}</p>
       <p>Is de schuur open, dan komt er bij elke ${SCHUUR.perGast} goede antwoorden een nieuwe gast dansen, tot alle ${SCHUUR.gasten.length} er zijn.</p>
     </section>
+    <section><h3>De gitaarhoek</h3>
+      ${MV_GITAAR.ouderTekst(s.gi, SPELERS[id].naam, datumVan)}
+      <p class="klein">De microfoon luistert alleen mee tijdens het oefenen. Het geluid blijft op het apparaat en wordt niet opgenomen. De sterren gaan over klank en tel, niet over houding. Deze tijd telt niet mee als oefentijd voor de toets.</p>
+    </section>
     <section><h3>Onderdelen en niveau</h3>
       ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}
       <div class="tabel-scroll"><table class="onderdelen"><thead><tr><th>Onderdeel</th><th>Niveau</th><th>Laatste 10</th><th>Alles</th><th>Laatst</th></tr></thead><tbody>
@@ -2392,7 +2403,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -2444,7 +2455,7 @@ function start() {
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
-  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, schuur: Object.assign({ gasten: gasten(), speelt: !!band }, st.sf), vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
+  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, gitaar: Object.assign(MV_GITAAR.toestand(), st.gi), schuur: Object.assign({ gasten: gasten(), speelt: !!band }, st.sf), vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
