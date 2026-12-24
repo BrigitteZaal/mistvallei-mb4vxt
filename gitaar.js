@@ -138,9 +138,13 @@ const LESSEN = [
   { soort: 'wacht', rij: ['G', 'A', 'Bm', 'A', 'G', 'A', 'Em', 'G', 'A'], keer: 1, breek: 4, tip: 'De laatste G en A horen samen in één maat.', naam: 'De bridge', kort: 'Andere volgorde, het spel wacht op jou' },
   { soort: 'wijs', groepen: [[[5, 2], [5, 2], [5, 2], [5, 3], [5, 2], [5, 0]], [[4, 3], [4, 3], [4, 3]]], tips: { 0: 'Gebruik je wijsvinger.', 3: 'Laat je wijsvinger staan.', 6: 'Gebruik je middelvinger.' }, naam: 'Het intro, deel 1', kort: 'Laat je wijsvinger staan' },
   { soort: 'wijs', groepen: [[[4, 3], [4, 3], [4, 3], [5, 0], [4, 3]], [[4, 2], [4, 0], [4, 0], [4, 0]]], tips: { 0: 'Gebruik je middelvinger.', 3: 'Laat je middelvinger staan.', 5: 'Gebruik je wijsvinger.' }, naam: 'Het intro, deel 2', kort: 'Laat je middelvinger staan' },
+  { soort: 'tel', kunst: 'heel', tempo: 1, bpm: 95, naam: 'Het hele liedje', kort: 'Op 75%, met de bridge. Duurt 3,5 minuut', demo: 4, delen: [
+    { naam: 'Couplet', rij: ['Em', 'G', 'Bm', 'A'], keer: 4 }, { naam: 'Refrein', rij: ['Em', 'G', 'Bm', 'A'], keer: 4 },
+    { naam: 'Couplet', rij: ['Em', 'G', 'Bm', 'A'], keer: 3 }, { naam: 'Refrein', rij: ['Em', 'G', 'Bm', 'A'], keer: 4 },
+    { naam: 'Bridge', rij: ['G', 'A', 'Bm', 'A', 'G', 'A', 'Em', 'G', 'A'], duur: [4, 4, 4, 4, 4, 4, 4, 2, 2], breek: 4, keer: 1 }, { naam: 'Refrein', rij: ['Em', 'G', 'Bm', 'A'], keer: 4 }] },
 ];
 const LIEDJES = [{ naam: 'Zombie', van: 'The Cranberries', lessen: [0, 1, 2, 3, 4, 5] },
-  { naam: 'Mr. Know It All', van: 'Teddy Swims', lessen: [6, 7, 8, 9, 10, 11, 12, 13, 14] }];
+  { naam: 'Mr. Know It All', van: 'Teddy Swims', lessen: [6, 7, 8, 9, 10, 12, 15, 11, 13, 14] }];
 const leesGi = t => { const [dag, keer, s, m, b] = String(t || '').split('.'); return { dag: +dag || 0, keer: +keer || 0, s: [...(s || '')].map(x => Math.min(3, +x || 0)), m: m === undefined ? (+keer ? -1 : 0) : +m || 0, b: +b || 0 }; }; // m = verdiende munten (-1: nog van voor de munten), b = hoe vaak vandaag beloond
 const giTekst = g => (g.keer || g.dag ? [g.dag, g.keer, g.s.map(x => x || 0).join(''), ...(g.m < 0 ? [] : [g.m, g.b || 0])].join('.') : '');
 
@@ -375,30 +379,43 @@ function lesWacht(i) {
 }
 function duo(nu, straks) { el('#gi-nu').innerHTML = `<small>Nu</small><b>${nu}</b>${greepPlaat(nu)}`; el('#gi-straks').innerHTML = straks ? `<small>Straks</small><b>${straks}</b>${greepPlaat(straks)}` : '<small>Straks</small><b>Klaar</b>'; }
 function lesTel(i) {
-  const l = LESSEN[i], rij = Array.from({ length: l.keer }, () => l.rij).flat(), b = 60 / (l.bpm || TEMPO[l.tempo][1]);
-  kader(l.naam, `<div class="gi-duo"><div id="gi-nu"></div><div id="gi-straks"></div></div><div class="gi-tel" id="gi-tel" aria-hidden="true">${[1, 2, 3, 4].map(x => `<i>${x}</i>`).join('')}</div>${stippen(rij.length, l.rij.length)}`,
-    '<button class="knop knop-oranje" id="gi-start">Start</button><button class="knop knop-licht" id="gi-hoor">Luister eerst</button>');
-  duo(rij[0], rij[1]); const uitleg = 'Sla aan bij tel 1 en laat klinken. Je krijgt eerst vier tikken vooraf.'; zeg(uitleg);
+  const l = LESSEN[i], b = 60 / (l.bpm || TEMPO[l.tempo][1]), delen = l.delen || [{ rij: l.rij, keer: l.keer }], noten = []; let s = 0;
+  delen.forEach((d, dn) => { d.van = noten.length; for (let k = 1; k <= d.keer; k++) d.rij.forEach((ak, x) => { const duur = d.duur ? d.duur[x] : 4; noten.push({ ak, s, duur, dn, k }); s += duur; }); d.n = noten.length - d.van; });
+  const demo = l.delen ? [delen[l.demo].van, delen[l.demo].van + delen[l.demo].n] : [0, l.rij.length];
+  kader(l.naam, `${l.delen ? '<h3 id="gi-deel" class="gi-midden"></h3>' : ''}<div class="gi-duo"><div id="gi-nu"></div><div id="gi-straks"></div></div><div class="gi-tel" id="gi-tel" aria-hidden="true">${[1, 2, 3, 4].map(x => `<i>${x}</i>`).join('')}</div><div id="gi-bol"></div>`,
+    `<button class="knop knop-oranje" id="gi-start">Start</button><button class="knop knop-licht" id="gi-hoor">${l.delen ? `Luister naar de ${delen[l.demo].naam.toLowerCase()}` : 'Luister eerst'}</button>`);
+  let dn = -1, slagen = [];
+  const merk = (y, k) => { const o = noten[y]; if (o.dn !== dn) return; const e = C.body.querySelectorAll('.gi-stippen i')[y - delen[dn].van]; if (e) { e.classList.remove('goed', 'half', 'mis'); e.classList.add(k); } };
+  const toonNoot = (y, tot = noten.length) => {
+    const o = noten[y], d = delen[o.dn], v = noten[y + 1];
+    if (o.dn !== dn) { dn = o.dn; el('#gi-bol').innerHTML = stippen(d.n, d.breek || d.rij.length); }
+    if (l.delen) el('#gi-deel').textContent = d.naam + (d.keer > 1 ? `, keer ${o.k} van ${d.keer}` : '');
+    duo(o.ak, y + 1 < tot ? v.ak : null);
+  };
+  toonNoot(0); zeg('Sla aan bij tel 1 en laat klinken. Je krijgt eerst vier tikken vooraf.');
   const begin = voor => {
-    const a = C.audio(), t0 = a.currentTime + .15 + 4 * b, n = voor ? l.rij.length : rij.length, slagen = new Array(rij.length).fill(null), foutAk = {}; let gepland = -4, maat = -1, tel = 9; stil();
+    const a = C.audio(), t0 = a.currentTime + .15 + 4 * b, [van, tot] = voor ? demo : [0, noten.length], nul = noten[van].s, duur = noten[tot - 1].s + noten[tot - 1].duur - nul, begint = new Map(noten.slice(van, tot).map(o => [o.s - nul, o.ak])), foutAk = {};
+    const tijd = y => t0 + (noten[y].s - nul) * b; let gepland = -4, nr = -1, tel = 9, gemist = van; stil(); slagen = new Array(noten.length).fill(null);
     if (mic) { mic.wacht = 0; mic.aanslag = maakAanslag(); }
-    doofTot = voor ? t0 + n * 4 * b + 1 : 0; C.body.querySelectorAll('.gi-stippen i').forEach(x => x.classList.remove('goed', 'half', 'mis')); duo(rij[0], rij[1]);
+    doofTot = voor ? t0 + duur * b + 1 : 0; dn = -1; toonNoot(van, tot);
     el('#gi-start').hidden = true; el('#gi-hoor').hidden = true; zeg(voor ? 'Luister en kijk mee.' : 'Klaar? Tel mee.');
     stap = { tel: true, elk: nu => {
-      while (gepland < n * 4 && t0 + gepland * b < nu + .12) { const t = Math.max(nu, t0 + gepland * b); tik(t, gepland % 4 === 0); if (voor && gepland >= 0 && gepland % 4 === 0) doeVoor(rij[gepland / 4], t); gepland++; }
-      const k = Math.floor((nu - t0) / b), j = Math.floor(k / 4), q = ((k % 4) + 4) % 4;
-      if (k >= -4 && k < n * 4 && k !== tel) { tel = k; [...el('#gi-tel').children].forEach((x, y) => x.classList.toggle('nu', y === q)); }
-      if (j !== maat && j >= 0 && j < n) { maat = j; duo(rij[j], voor && j === n - 1 ? null : rij[j + 1]); if (!voor && j === 0) zeg('Sla aan bij tel 1.'); }
-      if (!voor && j > 0) for (let y = 0; y < Math.min(j, n); y++) if (!slagen[y] && nu > t0 + (y * 4 + 3) * b) stip(y, 'mis');
-      if (nu > t0 + n * 4 * b + (voor ? .2 : -.3 * b)) { if (voor) lesTel(i); else klaar(); }
+      while (gepland < duur && t0 + gepland * b < nu + .12) { const t = Math.max(nu, t0 + gepland * b); tik(t, gepland % 4 === 0); if (voor && begint.has(gepland)) doeVoor(begint.get(gepland), t); gepland++; }
+      const k = Math.floor((nu - t0) / b), q = ((k % 4) + 4) % 4;
+      if (k >= -4 && k < duur && k !== tel) { tel = k; [...el('#gi-tel').children].forEach((x, y) => x.classList.toggle('nu', y === q)); }
+      if (k >= 0 && k < duur) { let y = Math.max(van, nr); while (y + 1 < tot && noten[y + 1].s - nul <= k) y++; if (y !== nr) { nr = y; toonNoot(y, tot); const half = noten[y].duur < 4 || (noten[y + 1] && noten[y + 1].duur < 4); zeg(half ? 'Let op: G op tel 1 en A op tel 3.' : voor ? 'Luister en kijk mee.' : 'Sla aan bij tel 1.'); } }
+      if (!voor) while (gemist < tot && nu > tijd(gemist) + (noten[gemist].duur - 1) * b) { if (!slagen[gemist]) merk(gemist, 'mis'); gemist++; }
+      if (nu > t0 + duur * b + (voor ? .2 : -.3 * b)) { if (voor) lesTel(i); else klaar(); }
     }, akkoord: (c, t) => {
-      if (voor) return; const x = Math.round((t - t0) / (4 * b)), af = t - t0 - x * 4 * b; if (x < 0 || x >= rij.length) return;
-      const goed = akkoordGoed(c, rij[x]), o = slagen[x]; if (o && (o.goed && !goed || o.goed === goed && Math.abs(o.af) <= Math.abs(af))) return;
-      slagen[x] = { goed, af }; const s = C.body.querySelectorAll('.gi-stippen i')[x]; s.classList.remove('goed', 'half', 'mis'); s.classList.add(goed ? 'goed' : 'half');
+      if (voor) return; let x = -1; for (let y = Math.max(0, nr - 1); y < Math.min(noten.length, nr + 3); y++) if (x < 0 || Math.abs(t - tijd(y)) < Math.abs(t - tijd(x))) x = y;
+      const af = t - tijd(x); if (Math.abs(af) > 2 * b) return;
+      const goed = akkoordGoed(c, noten[x].ak), o = slagen[x]; if (o && (o.goed && !goed || o.goed === goed && Math.abs(o.af) <= Math.abs(af))) return;
+      slagen[x] = { goed, af }; merk(x, goed ? 'goed' : 'half');
     } };
     const klaar = () => {
-      const r = telScore(slagen); slagen.forEach((s, y) => { if (!s || !s.goed) foutAk[rij[y]] = (foutAk[rij[y]] || 0) + 1; }); const erg = Object.entries(foutAk).sort((p, q) => q[1] - p[1])[0];
-      uitslag(i, r.sterren, !r.sterren ? 'Ga dichter bij het apparaat zitten en speel iets harder.' : r.akkoord < .8 && erg ? `Oefen de wissel naar ${erg[0]} nog eens los. ${TIP[erg[0]] || ''}` : r.opTel < .8 ? 'De akkoorden zijn goed. Tel hardop mee, dan kom je beter op tel 1.' : 'Je akkoorden klinken goed en je blijft mooi op de tel.');
+      const r = telScore(slagen); slagen.forEach((s, y) => { if (!s || !s.goed) foutAk[noten[y].ak] = (foutAk[noten[y].ak] || 0) + 1; }); const erg = Object.entries(foutAk).sort((p, q) => q[1] - p[1])[0];
+      const lastig = l.delen ? ['Couplet', 'Refrein', 'Bridge'].map(n => { const v = slagen.filter((_, y) => delen[noten[y].dn].naam === n); return [n, v.filter(s => s && s.goed).length / v.length]; }).sort((p, q) => p[1] - q[1])[0] : null;
+      uitslag(i, lastig && lastig[1] < .5 ? Math.min(2, r.sterren) : r.sterren, !r.sterren ? 'Ga dichter bij het apparaat zitten en speel iets harder.' : lastig && lastig[1] < .8 ? `${lastig[0] === 'Bridge' ? 'De bridge' : 'Het ' + lastig[0].toLowerCase()} was het lastigst. Oefen dat stuk nog eens los.` : r.akkoord < .8 && erg ? `Oefen de wissel naar ${erg[0]} nog eens los. ${TIP[erg[0]] || ''}` : r.opTel < .8 ? 'De akkoorden zijn goed. Tel hardop mee, dan kom je beter op tel 1.' : l.delen ? 'Je hebt het hele liedje uitgespeeld. De akkoorden klinken goed en je blijft mooi op de tel.' : 'Je akkoorden klinken goed en je blijft mooi op de tel.');
     };
   };
   el('#gi-start').addEventListener('click', () => begin(false)); el('#gi-hoor').addEventListener('click', () => begin(true)); stap = null;
@@ -423,12 +440,12 @@ function open(ctx) { C = ctx; menu(); }
 /* ---------- ouderscherm: in gewone taal, zonder grepen en noten ---------- */
 const TRAP = ['Losse stukjes', 'Achter elkaar', 'Langzaam in de maat', 'Bijna op snelheid', 'Op echte snelheid'];
 const KUNST = [['greep', 'Vingers goed neerzetten', 'Klinkt het helder als hij zijn vingers neerzet?'], ['wacht', 'Vingers verplaatsen', 'Kan hij van het ene naar het andere akkoord, als hij de tijd krijgt?'],
-  ['tel', 'In de maat spelen', 'Kan hij wisselen terwijl het tempo doorloopt?'], ['wijs', 'Een melodie spelen', 'Speelt hij de juiste tonen na elkaar?']];
+  ['tel', 'In de maat spelen', 'Kan hij wisselen terwijl het tempo doorloopt?'], ['heel', 'Het hele liedje uitspelen', 'Houdt hij het vol van begin tot eind? Dit gaat op driekwart van de snelheid.'], ['wijs', 'Een melodie spelen', 'Speelt hij de juiste tonen na elkaar?']];
 const HULPVRAAG = { greep: 'Vraag hem één akkoord heel rustig te laten horen. Het hoeft niet snel, wel helder.', wacht: 'Vraag hem de akkoorden na elkaar te spelen. Pauzes ertussen zijn prima.',
-  tel: 'Klap of tel rustig mee tot vier, steeds opnieuw. Hij slaat aan bij elke één.', wijs: 'Vraag hem het melodietje te laten horen en zing of neurie mee.' };
+  tel: 'Klap of tel rustig mee tot vier, steeds opnieuw. Hij slaat aan bij elke één.', heel: 'Laat hem het hele liedje aan jou voorspelen. Doorspelen na een foutje is ook knap.', wijs: 'Vraag hem het melodietje te laten horen en zing of neurie mee.' };
 const oordeel = x => (!x ? 'nog niet gedaan' : x < .4 ? 'net begonnen' : x < .8 ? 'gaat al goed' : 'lukt goed');
 function stand(l, s) {
-  const st = i => s[i] || 0, van = soort => l.lessen.filter(i => LESSEN[i].soort === soort), kan = i => i !== undefined && st(i) >= 2;
+  const st = i => s[i] || 0, soortVan = i => LESSEN[i].kunst || LESSEN[i].soort, van = soort => l.lessen.filter(i => soortVan(i) === soort), kan = i => i !== undefined && st(i) >= 2;
   const tel = van('tel').filter(kan).map(i => LESSEN[i].tempo), trap = tel.length ? 3 + Math.max(...tel) : van('wacht').some(kan) ? 2 : l.lessen.some(st) ? 1 : 0;
   return { trap, volgende: l.lessen.find(i => st(i) < 2) ?? l.lessen.find(i => st(i) < 3), kunst: KUNST.filter(k => van(k[0]).length).map(([soort, naam, vraag]) => { const v = van(soort); return { naam, vraag, deel: v.reduce((a, i) => a + st(i), 0) / (3 * v.length) }; }) };
 }
@@ -441,7 +458,7 @@ function ouderTekst(tekst, naam, datum) {
     return `<p><b>${l.naam}: stap ${o.trap} van ${TRAP.length}</b><br>${zin[o.trap]}</p>
       <ol class="gi-trap">${TRAP.map((t, i) => `<li class="${i < o.trap ? 'af' : ''} ${i === o.trap - 1 ? 'hier' : ''}" ${i === o.trap - 1 ? 'aria-current="step"' : ''}>${t}</li>`).join('')}</ol>
       <ul class="gi-kunst">${o.kunst.map(k => `<li><div><b>${k.naam}</b><span>${oordeel(k.deel)}</span></div><div class="gi-balk" aria-hidden="true"><i style="width:${Math.round(k.deel * 100)}%"></i></div><p class="klein">${k.vraag}</p></li>`).join('')}</ul>
-      ${v === undefined ? '<p>Alle oefeningen van dit liedje gaan goed.</p>' : `<p><b>Zo kun je helpen:</b> ${HULPVRAAG[LESSEN[v].soort]}</p>`}`;
+      ${v === undefined ? '<p>Alle oefeningen van dit liedje gaan goed.</p>' : `<p><b>Zo kun je helpen:</b> ${HULPVRAAG[LESSEN[v].kunst || LESSEN[v].soort]}</p>`}`;
   }).join('') + `<p>${naam} heeft <b>${g.keer} keer</b> een oefening afgemaakt, het laatst op ${datum(g.dag)}.${g.m > 0 ? ` Daarmee verdiende hij <b>${munten(g.m)}</b>.` : ''}</p>
     <p class="klein">Dit is zijn beste resultaat per oefening. Het gaat alleen over de liedjes in het spel en vergelijkt hem niet met andere kinderen.</p>`;
 }

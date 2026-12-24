@@ -203,6 +203,7 @@ const st = {
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
   sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
+  af: { uit: false, h: '' }, // afwisselen: de laatste rondes, één letter per ronde
   gi: { dag: 0, keer: 0, s: [], m: 0, b: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
@@ -256,7 +257,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'v e m h s gb bh vj sf gi la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'v e m h s af gb bh vj sf gi la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -279,7 +280,7 @@ function bewaarNu() {
     // heeft een ander tabblad intussen verder gespeeld? Bewaar die stand dan eerst als kopie.
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
-      ...vreemd, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
+      ...vreemd, af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
@@ -465,7 +466,7 @@ function afstand(a, b) { return Math.abs(Math.floor(a / KOL) - Math.floor(b / KO
 
 function geenEnergie() {
   bonk('#pil-energie'); geluid.bijna();
-  lisa('Je energie is op. In het kippenhok verdien je nieuwe energie met tafelsommen.', [['Naar het kippenhok', () => startBestelling(), 'knop-oranje']]);
+  energieTip('Je energie is op.');
 }
 
 function tik(i) {
@@ -480,7 +481,7 @@ function tik(i) {
     const kans = d.lv ? (d.lv >= 5 ? 2 : 1) : (Math.random() < .15 ? 2 : 1);
     plaats(plek, { t: geeftNieuw, lv: kans });
     geluid.plop(); wiebel(i); bewaarNu(); tekenOrders();
-    if (st.energie === 0) setTimeout(() => lisa('Dat was je laatste energie. Tijd voor het kippenhok!', [['Naar het kippenhok', () => startBestelling(), 'knop-oranje']]), 400);
+    if (st.energie === 0) setTimeout(() => energieTip('Dat was je laatste energie.'), 400);
     return;
   }
   if (VAST[d.t]) {
@@ -844,13 +845,14 @@ $('#oefen-sluit').addEventListener('click', () => sluitOefen());
 
 function openOefen(titel) { $('#oefen-titel').textContent = titel; oefen.hidden = false; document.body.style.overflow = 'hidden'; if (document.activeElement) document.activeElement.blur(); $('.oefen-doos').focus(); }
 function sluitOefen() {
+  if (sessie && ((sessie.soort === 'bestelling' && !sessie.klus && sessie.uitslag.length >= 3) || (['race', 'tractor'].includes(sessie.soort) && sessie.goed >= 3))) telRonde(); // halverwege weglopen telt ook
   if (sessie && sessie.timer) clearInterval(sessie.timer);
   oefen.hidden = true; document.body.style.overflow = ''; sessie = null; MV_GITAAR.stop();
   lisa(standaardTip()); tekenAlles(); bewaarNu();
 }
 
 function startBestelling(ond = 'tafels', klus = null) {
-  audio();
+  audio(); if (!klus && rust(ond)) return toonRust(ond);
   sessie = { soort: 'bestelling', ond, klus, nr: 0, totaal: klus ? ((REKEN[ond] && REKEN[ond].klusVragen) || KLUS_VRAGEN) : ond === 'snel' ? 10 : 6, uitslag: [], energie: 0, nuMakkelijker: null };
   openOefen(klus ? `Klus ${klus.nr} van ${st.klussen.lijst.length}: ${PLEK[ond].klus}` : PLEK[ond].klus); volgendeVraag();
 }
@@ -1086,6 +1088,7 @@ function toonLisaUitleg(v) {
 }
 
 function eindeBestelling() {
+  const afw = telRonde();
   if (sessie.klus) return eindeKlus();
   const goed = sessie.uitslag.filter(x => x === 1).length;
   const kist = zetOpVeld({ t: 'kist' }, 24);
@@ -1095,9 +1098,9 @@ function eindeBestelling() {
     <img class="groot" src="assets/kist.webp" alt="">
     <h3>${PLEK[sessie.ond].klus} klaar!</h3>
     <p>Je hebt <b>${sessie.energie} energie</b> verdiend${kist >= 0 ? ' en er staat een voorraadkist op je veld' : ''}. ${goed >= sessie.totaal - 1 ? 'Wat ging dat goed!' : 'Goed doorgezet!'}</p>
-    ${mistTekst}
+    ${mistTekst}${afw}
     <div class="knoppen">
-      <button class="knop knop-oranje" id="nog-een">Nog een keer</button>
+      ${nogKnop(sessie.ond, 'nog-een')}
       <button class="knop knop-groen" id="naar-veld">Naar de boerderij</button>
     </div></div>`;
   $('#oefen-status').innerHTML = '';
@@ -1110,7 +1113,7 @@ function eindeBestelling() {
 
 /* ---------- eierrace: 1 minuut tafels tegen je eigen record ---------- */
 function startRace() {
-  audio();
+  audio(); if (rust('tafels')) return toonRust('tafels');
   openOefen('Eierrace');
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/kip2.webp" alt="">
     <h3>Eierrace</h3><p>Maak in één minuut zoveel mogelijk tafelsommen. Je racet tegen je eigen record${st.raceRecord ? ` van <b>${st.raceRecord}</b>` : ''}.<br>Elke goede som geeft 1 energie.</p>
@@ -1157,7 +1160,7 @@ function controleerRace() {
   }
 }
 function eindeRace() {
-  clearInterval(sessie.timer); sessie.timer = null;
+  clearInterval(sessie.timer); sessie.timer = null; const afw = sessie.goed >= 3 ? telRonde() : '';
   const record = sessie.goed > st.raceRecord;
   const oud = st.raceRecord;
   if (record) st.raceRecord = sessie.goed;
@@ -1166,8 +1169,8 @@ function eindeRace() {
   sessie.wacht = true;
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/${record ? 'kip5' : 'kip3'}.webp" alt="">
     <h3>${record ? 'Nieuw record!' : 'Tijd is om!'}</h3>
-    <p>Je had er <b>${sessie.goed}</b> goed${record && oud ? ` (je oude record was ${oud})` : !record && oud ? `. Je record is ${oud}` : ''}. Je verdiende <b>${sessie.energie} energie</b>.${record && sessie.goed >= 5 ? ' Er staat een voorraadkist op je veld als beloning.' : ''}</p>
-    <div class="knoppen"><button class="knop knop-oranje" id="race-nog">Nog een keer</button><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+    <p>Je had er <b>${sessie.goed}</b> goed${record && oud ? ` (je oude record was ${oud})` : !record && oud ? `. Je record is ${oud}` : ''}. Je verdiende <b>${sessie.energie} energie</b>.${record && sessie.goed >= 5 ? ' Er staat een voorraadkist op je veld als beloning.' : ''}</p>${afw}
+    <div class="knoppen">${nogKnop('tafels', 'race-nog')}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#oefen-status').innerHTML = '';
   $('#race-nog').addEventListener('click', () => startRace());
   $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); });
@@ -1272,7 +1275,7 @@ function tekenVraagTaal() {
 
 /* ---------- Tractorrace: zinnen lezen, klopt het? ---------- */
 function startTractor() {
-  audio();
+  audio(); if (rust('snel')) return toonRust('snel');
   openOefen('Tractorrace');
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
     <h3>Tractorrace</h3><p>Lees zo veel mogelijk zinnen in één minuut. Klopt de zin? Tik op <b>Klopt</b>. Klopt hij niet? Tik op <b>Klopt niet</b>.<br>Bij elke goede zin rijdt je tractor een stukje verder${st.trRecord ? `. Je record is <b>${st.trRecord}</b>` : ''}.</p>
@@ -1317,7 +1320,7 @@ function antwoordTractor(ja) {
   }
 }
 function eindeTractor() {
-  clearInterval(sessie.timer); sessie.timer = null;
+  clearInterval(sessie.timer); sessie.timer = null; const afw = sessie.goed >= 3 ? telRonde() : '';
   const oud = st.trRecord, record = sessie.goed > oud;
   if (record) st.trRecord = sessie.goed;
   if (record && sessie.goed >= 5) zetOpVeld({ t: 'kist' }, 24);
@@ -1325,8 +1328,8 @@ function eindeTractor() {
   sessie.wacht = true;
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
     <h3>${record ? 'Nieuw record' : 'De minuut is om'}</h3>
-    <p>Je las <b>${sessie.goed}</b> zinnen goed${sessie.fout ? ` en ${sessie.fout} niet goed` : ''}${record && oud ? ` (je oude record was ${oud})` : !record && oud ? `. Je record is ${oud}` : ''}. Je verdiende <b>${sessie.energie} energie</b>.${record && sessie.goed >= 5 ? ' Er staat een voorraadkist op je veld als beloning.' : ''}</p>
-    <div class="knoppen"><button class="knop knop-oranje" id="tr-nog">Nog een keer</button><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+    <p>Je las <b>${sessie.goed}</b> zinnen goed${sessie.fout ? ` en ${sessie.fout} niet goed` : ''}${record && oud ? ` (je oude record was ${oud})` : !record && oud ? `. Je record is ${oud}` : ''}. Je verdiende <b>${sessie.energie} energie</b>.${record && sessie.goed >= 5 ? ' Er staat een voorraadkist op je veld als beloning.' : ''}</p>${afw}
+    <div class="knoppen">${nogKnop('snel', 'tr-nog')}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#oefen-status').innerHTML = '';
   $('#tr-nog').addEventListener('click', () => startTractor());
   $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); });
@@ -1335,7 +1338,7 @@ function eindeTractor() {
 
 /* ---------- Leesminuut: hardop woorden lezen ---------- */
 function startLeesminuut() {
-  audio();
+  audio(); if (rust('snel')) return toonRust('snel');
   openOefen('Leesminuut');
   const niv = ondState('snel').niv, voorstel = niv <= 1 ? 1 : niv <= 3 ? 2 : 3;
   const rec = k => { const l = st.lm[k] || []; return l.length ? Math.max(...l) : 0; };
@@ -1387,12 +1390,12 @@ function uitslagLeesminuut(n, sec) {
   lijst.push(perMin); if (lijst.length > 8) lijst.shift();
   const e = Math.min(10, Math.max(1, Math.round(perMin / 10)));
   st.energie += e; tekenVoorraad(); groeiNa(Math.min(3, e));
-  const record = perMin > oud;
+  const record = perMin > oud, afw = telRonde();
   sessie.wacht = true;
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
     <h3>${record && oud ? 'Nieuw record' : 'Goed gelezen'}</h3>
-    <p>Je las <b>${perMin}</b> woorden in een minuut van kaart ${sessie.kaart}${record && oud ? ` (je oude record was ${oud})` : !record ? `. Je record is ${oud}` : ''}. Je verdiende <b>${e} energie</b>.</p>
-    <div class="knoppen"><button class="knop knop-oranje" id="lm-nog">Nog een keer</button><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
+    <p>Je las <b>${perMin}</b> woorden in een minuut van kaart ${sessie.kaart}${record && oud ? ` (je oude record was ${oud})` : !record ? `. Je record is ${oud}` : ''}. Je verdiende <b>${e} energie</b>.</p>${afw}
+    <div class="knoppen">${nogKnop('snel', 'lm-nog')}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#lm-nog').addEventListener('click', () => startLeesminuut());
   $('#naar-veld').addEventListener('click', () => sluitOefen());
   bewaarNu();
@@ -2048,7 +2051,7 @@ function controleerShow() {
 }
 function eindeShow() {
   const goed = sessie.uitslag.filter(x => x === 1).length, tot = sessie.totaal;
-  st.show.push([dagNr(), goed, tot]);
+  st.show.push([dagNr(), goed, tot]); const afw = telRonde();
   const lint = goed >= 11 ? ['goud', 'Gouden lint'] : goed >= 9 ? ['zilver', 'Zilveren lint'] : goed >= 7 ? ['brons', 'Bronzen lint'] : ['groen', 'Deelnemerslint'];
   const e = 4 + goed; st.energie += e; groeiNa(goed); tekenVoorraad();
   const vrij = sessie.mistVrij || [];
@@ -2057,7 +2060,7 @@ function eindeShow() {
   body.innerHTML = `<div class="einde show-einde"><div class="lint lint-${lint[0]}"><span>${goed}</span></div>
     <h3>${lint[1]}</h3>
     <p>Je had er <b>${goed} van de ${tot}</b> goed. Je verdiende <b>${e} energie</b>.</p>
-    ${fout.length ? `<details class="nakijk"><summary>Bekijk wat nog niet goed ging (${fout.length})</summary><ul>${fout.map(x => `<li><span class="klein">${PLEK[x.ond].naam}</span><br>${x.vraag}<br>Jij: <s>${x.jij}</s> &nbsp; Goed: <b>${x.ant}</b></li>`).join('')}</ul></details>` : '<p>Alles goed. Wat knap.</p>'}
+    ${fout.length ? `<details class="nakijk"><summary>Bekijk wat nog niet goed ging (${fout.length})</summary><ul>${fout.map(x => `<li><span class="klein">${PLEK[x.ond].naam}</span><br>${x.vraag}<br>Jij: <s>${x.jij}</s> &nbsp; Goed: <b>${x.ant}</b></li>`).join('')}</ul></details>` : '<p>Alles goed. Wat knap.</p>'}${afw}
     <div class="knoppen"><button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
   $('#oefen-status').innerHTML = '';
   $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); });
@@ -2155,7 +2158,7 @@ function toonOuders(id) {
   const lhStr = s.lh || (SPELERS[id].leeshulp ? '111' : '000');
   const dagenTot = TOETS_DAG - nu;
   const plan = bouwPlanning(leesBh(s.bh)), vjS = leesVj(s.vj), sfS = leesSf(s.sf);
-  const kopieen = leesKopieen(id).reverse();
+  const kopieen = leesKopieen(id).reverse(), afS = leesAf(s.af), afDicht = PLEKKEN.filter(p => rustIn(afS, p.k));
   body.innerHTML = `<div class="ouders">
     <div class="ouder-tabs">${Object.entries(SPELERS).map(([sid, p]) => `<button class="knop knop-klein ${sid === id ? 'knop-oranje' : 'knop-licht'}" data-tab="${sid}">${p.naam} <span class="klein">groep ${p.groep}</span></button>`).join('')}</div>
     <section><h3>Oefenmomenten tot de toets</h3>
@@ -2197,6 +2200,12 @@ function toonOuders(id) {
       <p>Leesminuut (woorden per minuut): ${lmTekst}<br>Tractorrace record: ${s.tr || 0} zinnen · Eierrace record: ${s.rr || 0} sommen<br>
       Landbouwshow: ${shows.length ? shows.map(x => `${datumVan(x[0])}: ${x[1]}/${x[2]}`).join(' · ') : 'nog niet gedaan'}</p>
     </section>
+    <section><h3>Afwisselen</h3>
+      <p>Heeft ${SPELERS[id].naam} ${AF.rondes} keer op dezelfde plek geoefend, dan gaat die plek even dicht. Na <b>${AF.anders} verschillende andere dingen</b> gaat die weer open. Heen en weer gaan tussen twee plekken helpt dus niet. De klussen van vandaag kan hij altijd doen.</p>
+      ${afS.uit ? '' : `<p>${afDicht.length ? `Nu dicht: <b>${afDicht.map(p => p.kort.toLowerCase()).join('</b> en <b>')}</b>.` : 'Op dit moment is alles open.'}</p>`}
+      <label class="schakel klein-schakel"><input type="checkbox" id="af-aan" ${afS.uit ? '' : 'checked'}><span class="schakel-bol"></span><span>Afwisselen staat aan</span></label>
+      <p class="klein">Vissen, bouwen, muziek en gitaar vallen hier niet onder en tellen ook niet mee als iets anders.</p>
+    </section>
     <section><h3>Leeshulp</h3>
       ${[['ruim', 'Grotere letters en meer ruimte'], ['voorlees', 'Voorleesknop bij teksten en vragen'], ['flits', 'Flitswoorden langer in beeld']].map(([k, t], i) => `<label class="schakel klein-schakel"><input type="checkbox" data-olh="${i}" ${lhStr[i] === '1' ? 'checked' : ''}><span class="schakel-bol"></span><span>${t}</span></label>`).join('')}
     </section>
@@ -2234,6 +2243,11 @@ function toonOuders(id) {
     if (id === SID) { st.lh[LH[i]] = c.checked; pasLeeshulpToe(); bewaarNu(); }
     else pasAan(d => { const a = (d.lh || lhStr).split(''); a[i] = c.checked ? '1' : '0'; d.lh = a.join(''); });
   }));
+  $('#af-aan').addEventListener('change', e => {
+    const uit = !e.target.checked;
+    if (id === SID) { st.af.uit = uit; bewaarNu(); } else pasAan(d => { d.af = (uit ? '-' : '') + leesAf(d.af).h; });
+    toonOuders(id); $('#af-aan').focus();
+  });
   $('#code-maak').addEventListener('click', async () => {
     const c = await maakCode(); koekZet('mv_code', String(dagNr())); lsZet('mistvallei_code', String(dagNr())); tekenCodeTip(); const t = $('#code-uit'); t.hidden = false; t.value = c; t.select();
     try { await navigator.clipboard.writeText(c); $('#code-tip').textContent = 'De code is gekopieerd. Plak hem op het andere apparaat.'; } catch (e) { $('#code-tip').textContent = 'Selecteer de code en kopieer hem.'; }
@@ -2302,7 +2316,7 @@ function tekenPlekken() {
   });
 }
 function openPlek(k) {
-  audio();
+  audio(); if (rust(k)) return toonRust(k);
   const p = PLEK[k];
   sessie = { soort: 'plek', ond: k, wacht: true };
   openOefen(p.naam);
@@ -2331,12 +2345,7 @@ function openPlek(k) {
 /* klussenbord: elke dag een nieuwe mix, met meer aandacht voor lastige en lang niet geoefende onderdelen */
 function maakKlussen() {
   const keys = PLEKKEN.map(p => p.k);
-  const score = k => {
-    const o = ondState(k), recent = o.hist && o.hist.length ? o.hist.reduce((a, b) => a + b, 0) / o.hist.length : 0.6;
-    const dagen = o.laatst ? Math.min(7, dagNr() - o.laatst) : 5;
-    return (1 - recent) * 2 + dagen * .4 + Math.random() * 1.2;
-  };
-  const rang = l => l.map(k => [k, score(k)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const rang = l => l.map(k => [k, klusScore(k)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const taal = rang(keys.filter(k => TAAL_KEYS.includes(k))), reken = rang(keys.filter(k => !TAAL_KEYS.includes(k)));
   const nT = taal.length ? Math.floor(KLUS_AANTAL / 2) : 0;
   const gekozen = reken.slice(0, KLUS_AANTAL - nT).concat(taal.slice(0, nT));
@@ -2348,6 +2357,7 @@ function maakKlussen() {
 }
 function zorgVoorKlussen() { if (!st.klussen || st.klussen.dag !== vandaag()) maakKlussen(); }
 function tekenKlussen() {
+  document.querySelectorAll('#plekken .plek').forEach(b => { const n = rust(b.dataset.plek); b.classList.toggle('dicht', !!n); b.setAttribute('aria-label', PLEK[b.dataset.plek].naam + (n ? `, dicht. Doe eerst nog ${dingen(n)}` : '')); if (n) b.dataset.nog = `nog ${n}`; else delete b.dataset.nog; });
   zorgVoorKlussen();
   const kb = st.klussen, el = $('#klussen'); el.innerHTML = '';
   kb.lijst.forEach((k, i) => {
@@ -2367,6 +2377,58 @@ function startVolgendeKlus() {
   if (i < 0) return;
   startBestelling(kb.lijst[i], { i, nr: i + 1 });
 }
+/* AFWISSELEN: na 5 rondes op dezelfde plek eerst 3 verschillende andere dingen.
+   Andere plekken tussendoor zetten de teller pas op nul als het er 3 verschillende waren. Letters nooit veranderen. */
+const AF = { rondes: 5, anders: 3, letter: { tafels: 't', getallen: 'g', geld: 'e', tijd: 'k', meten: 'm', meetkunde: 'b', spelling: 's', woorden: 'w', lezen: 'l', snel: 'r', show: 'x' } };
+function leesAf(t) { t = String(t || ''); return { uit: t[0] === '-', h: t.replace(/[^a-z]/g, '').slice(-60) }; }
+function telAf(h, k) {
+  const l = AF.letter[k]; let n = 0, sinds = null, ander = new Set();
+  for (let i = h.length - 1; i >= 0; i--) {
+    if (h[i] !== l) { ander.add(h[i]); continue; }
+    if (!sinds) sinds = ander; if (ander.size >= AF.anders) break;
+    n++; ander = new Set();
+  }
+  return { n, sinds: sinds || ander };
+}
+function rustIn(a, k) { if (a.uit || k === 'show' || !AF.letter[k]) return 0; const { n, sinds } = telAf(a.h, k); return n >= AF.rondes ? Math.max(0, AF.anders - sinds.size) : 0; } // hoeveel andere dingen nog
+const rust = k => rustIn(st.af, k);
+const dingen = n => `${n} ${n === 1 ? 'ander ding' : 'andere dingen'}`;
+/* een ronde is klaar: tel hem en vertel wat dat betekent */
+function telRonde() {
+  if (!sessie || sessie.geteld) return ''; sessie.geteld = true;
+  const k = sessie.soort === 'show' ? 'show' : sessie.soort === 'bestelling' ? sessie.ond : sessie.soort === 'race' ? 'tafels' : 'snel';
+  if (rust(k)) return ''; // de klus van vandaag op een plek die rust: telt niet mee
+  const dicht = PLEKKEN.filter(p => rust(p.k)); st.af.h = (st.af.h + AF.letter[k]).slice(-60);
+  const open = dicht.filter(p => !rust(p.k)); let t = open.length ? `<p><b>${open.map(p => p.naam).join(' en ')}</b> ${open.length > 1 ? 'zijn' : 'is'} weer open.</p>` : '';
+  if (k === 'show' || st.af.uit) return t;
+  const over = AF.rondes - telAf(st.af.h, k).n;
+  if (over <= 0) t += `<p>Je hebt hier ${AF.rondes} keer geoefend. Tijd voor iets anders.</p>`; else if (over <= 2) t += `<p class="klein">Nog ${over} keer, dan ga je eerst iets anders doen.</p>`;
+  return t;
+}
+const nogKnop = (k, id) => `<button class="knop knop-oranje" id="${id}">${rust(k) ? 'Kies iets anders' : 'Nog een keer'}</button>`;
+function klusScore(k) {
+  const o = ondState(k), recent = o.hist && o.hist.length ? o.hist.reduce((a, b) => a + b, 0) / o.hist.length : 0.6, dagen = o.laatst ? Math.min(7, dagNr() - o.laatst) : 5;
+  return (1 - recent) * 2 + dagen * .4 + Math.random() * 1.2;
+}
+/* plekken die nu goed zijn om te doen: niet dicht, niet net gedaan, het liefst wat lang geleden of lastig is */
+function andereDingen(niet = [], n = 3) {
+  const laatst = st.af.h.slice(-3);
+  return PLEKKEN.filter(p => !rust(p.k) && !niet.includes(p.k)).map(p => [p, klusScore(p.k) - (laatst.includes(AF.letter[p.k]) ? 3 : 0)]).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+}
+function toonRust(k) {
+  const p = PLEK[k], over = rust(k), gedaan = PLEKKEN.filter(x => telAf(st.af.h, k).sinds.has(AF.letter[x.k])).map(x => x.k);
+  sessie = { soort: 'plek', ond: k, wacht: true }; openOefen('Even iets anders'); $('#oefen-status').innerHTML = '';
+  body.innerHTML = `<div class="einde plek-intro"><h3>${p.naam} is even dicht</h3><p>Je hebt hier goed geoefend. Doe eerst nog <b>${dingen(over)}</b>. Dan gaat het weer open.</p>
+    <div class="af-keuze">${andereDingen(gedaan).map(x => `<button class="plek" data-ander="${x.k}"><img src="assets/${x.img}.webp" alt=""><span class="plek-naam">${x.klus}</span><span class="plek-kort">${x.kort}</span></button>`).join('')}</div>
+    <div class="knoppen"><button class="knop knop-licht" id="naar-veld">Naar de boerderij</button></div></div>`;
+  body.querySelectorAll('[data-ander]').forEach(b => b.addEventListener('click', () => startBestelling(b.dataset.ander)));
+  $('#naar-veld').addEventListener('click', () => sluitOefen());
+}
+function energieTip(begin) {
+  const [p] = andereDingen([], 1);
+  lisa(`${begin} Verdien nieuwe energie met: ${p.klus}.`, [['Doe mee', () => startBestelling(p.k), 'knop-oranje']]);
+}
+
 function eindeKlus() {
   const kb = st.klussen, i = sessie.klus.i;
   if (!kb.klaar.includes(i)) kb.klaar.push(i);
@@ -2404,7 +2466,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.af = leesAf(s.af);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');
@@ -2455,7 +2517,7 @@ function start() {
 
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
-  energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, sessieOnd: sessie && sessie.ond,
+  energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, afwisselen: st.af, sessieOnd: sessie && sessie.ond,
   land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, gitaar: Object.assign(MV_GITAAR.toestand(), st.gi), schuur: Object.assign({ gasten: gasten(), speelt: !!band }, st.sf), vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
