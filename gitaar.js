@@ -9,7 +9,7 @@ const midiVan = f => 69 + 12 * Math.log2(f / 440);
 /* grepen: fret per snaar van dik naar dun, x = niet spelen. De eerste is de greep van het blad, de andere tellen ook goed. */
 const GREPEN = {
   Em: ['022000'], C: ['x32010', '032010'], G: ['xx0033', '320003', '320033'], D: ['xx0232', 'x00232'],
-  A: ['x02220', '002220'], Bm: ['xx0432', 'x24432'], E: ['022100'], Am: ['x02210'], open: ['000000'],
+  A: ['x02220', '002220'], Bm: ['xx0432', 'xx4432', 'x24432'], E: ['022100'], Am: ['x02210'], open: ['000000'],
 };
 const greepNoten = g => [...g].map((c, i) => (c === 'x' ? null : SNAREN[i] + +c)).filter(x => x !== null);
 
@@ -141,7 +141,7 @@ function telScore(slagen) {
    Deel 2: het scherm
    ====================================================================== */
 const SNAARNAAM = ['E', 'A', 'D', 'G', 'B', 'e'];
-const VINGERS = { C: ' rm w ', D: '   wrm' }; // per snaar van dik naar dun; w = wijsvinger, m = middelvinger, r = ringvinger
+const VINGERS = { C: ' rm w ', D: '   wrm', Bm: '    mw' }; // per snaar van dik naar dun; w = wijsvinger, m = middelvinger, r = ringvinger
 const TEMPO = [['Rustig', 50], ['Iets sneller', 62], ['Echt tempo', 83]];
 /* Volgorde nooit veranderen: de sterren worden op nummer bewaard. Alleen achteraan toevoegen. */
 const LESSEN = [
@@ -400,8 +400,8 @@ function lesGreep(i) {
   hoor(t => (w.j < los.length ? snaar(SNAREN[los[w.j]] + +g[los[w.j]], t, .7) : doeVoor(l.akk, t)));
   teken(0); zeg('Zet eerst je vingers neer. Speel daarna.');
   stap = { elk: w.elk, slag: () => { slag = true; reeks = fout = 0; },
-    toon: m => { if (w.wacht || !slag || w.j >= los.length) return; if (m === null) return; const s = los[w.j], wil = SNAREN[s] + +g[s];
-      if (Math.abs(m - wil) < .5) { fout = 0; if (++reeks >= 3) w.goed('Die klinkt goed.'); } else { reeks = 0; if (Math.round(m) !== vorig) { vorig = Math.round(m); fout = 0; } if (++fout === 6) { w.mis = true; zeg(+g[s] && Math.abs(m - SNAREN[s]) < .5 ? 'Ik hoor de losse snaar. Duw je vinger iets steviger aan.' : `Dit is een andere toon. Zoek snaar ${SNAARNAAM[s]}.`, 'mis'); } } },
+    toon: m => { if (w.wacht || !slag || w.j >= los.length) return; if (m === null) return; const s = los[w.j], mag = GREPEN[l.akk].map(x => x[s]).filter(x => x !== 'x').map(x => SNAREN[s] + +x);
+      if (mag.some(x => Math.abs(m - x) < .5)) { fout = 0; if (++reeks >= 3) w.goed('Die klinkt goed.'); } else { reeks = 0; if (Math.round(m) !== vorig) { vorig = Math.round(m); fout = 0; } if (++fout === 6) { w.mis = true; zeg(+g[s] && Math.abs(m - SNAREN[s]) < .5 ? 'Ik hoor de losse snaar. Duw je vinger iets steviger aan.' : `Dit is een andere toon. Zoek snaar ${SNAARNAAM[s]}.`, 'mis'); } } },
     akkoord: c => { if (w.wacht || w.j < los.length) return; if (akkoordGoed(c, l.akk)) w.goed(`Dat is ${l.akk}. Haal je vingers los en zet ze opnieuw neer.`); else { w.mis = true; zeg(watMis(c, l.akk), 'mis'); } } };
 }
 function lesWacht(i) {
