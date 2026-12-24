@@ -141,7 +141,7 @@ function telScore(slagen) {
    Deel 2: het scherm
    ====================================================================== */
 const SNAARNAAM = ['E', 'A', 'D', 'G', 'B', 'e'];
-const VINGERS = { C: ' rm w ', D: '   wrm', Bm: '    mw' }; // per snaar van dik naar dun; w = wijsvinger, m = middelvinger, r = ringvinger
+const VINGERS = { C: ' rm w ', D: '   wrm', Bm: '   rmw' }; // per snaar van dik naar dun; w = wijsvinger, m = middelvinger, r = ringvinger
 const TEMPO = [['Rustig', 50], ['Iets sneller', 62], ['Echt tempo', 83]];
 /* Volgorde nooit veranderen: de sterren worden op nummer bewaard. Alleen achteraan toevoegen. */
 const LESSEN = [
