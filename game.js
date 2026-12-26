@@ -204,7 +204,7 @@ const st = {
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
   sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
   af: { uit: false, h: '' }, // afwisselen: de laatste rondes, één letter per ronde
-  gi: { dag: 0, keer: 0, s: [], m: 0, b: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
+  gi: { dag: 0, keer: 0, s: [], m: 0, b: 0, g: 0, gd: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
 const REKEN = Object.assign({}, window.MV_REKEN || {}, window.MV_TAAL || {});
@@ -222,7 +222,7 @@ function resetSt() { const l = JSON.parse(ST_LEEG); Object.keys(st).forEach(k =>
 // st.veld en st.mist zijn altijd het stuk land waar je nu bent
 Object.defineProperty(st, 'veld', { get: () => st.velden[st.land], set: v => { st.velden[st.land] = v; } });
 Object.defineProperty(st, 'mist', { get: () => st.misten[st.land], set: v => { st.misten[st.land] = v; } });
-const goedTotaal = () => [st.tafels, ...Object.values(st.ond)].reduce((a, o) => a + (o.goed || 0), 0);
+const goedTotaal = () => [st.tafels, ...Object.values(st.ond)].reduce((a, o) => a + (o.goed || 0), 0) + (st.gi.g || 0); // gitaar telt mee
 function ondState(k) { return k === 'tafels' ? st.tafels : st.ond[k]; }
 const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
@@ -849,6 +849,7 @@ function sluitOefen() {
   if (sessie && sessie.timer) clearInterval(sessie.timer);
   oefen.hidden = true; document.body.style.overflow = ''; sessie = null; MV_GITAAR.stop();
   lisa(standaardTip()); tekenAlles(); bewaarNu();
+  if (gitaarMist.length) { const m = gitaarMist; gitaarMist = []; toonMistWeg(m); }
 }
 
 function startBestelling(ond = 'tafels', klus = null) {
@@ -1694,11 +1695,12 @@ function openBoomhut(nieuw = '') {
     else geluid.plop();
   }); } });
 }
+let gitaarMist = []; // mist die tijdens het gitaarspelen optrok, te zien zodra het scherm dicht is
 function openGitaar() {
   if (sessie) return;
   $('#oefen-status').innerHTML = '';
   MV_GITAAR.open({ body, openOefen, audio, audioNieuw: () => { stopBand(); const oud = ac; ac = null; if (oud) oud.close().catch(() => {}); return audio(); }, gi: () => st.gi, bewaar: bewaarNu, dag: dagNr, open: () => !oefen.hidden && !!body.querySelector('.gi-scherm'), terug: () => openBoomhut(),
-    munten: n => { st.munten += n; tekenVoorraad(); geluid.munt(); }, toonMunten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; } });
+    goed: n => { gitaarMist = gitaarMist.concat(groei(n)); tekenAlles(); }, munten: n => { st.munten += n; tekenVoorraad(); geluid.munt(); }, toonMunten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; } });
 }
 $('#boomhut').addEventListener('click', () => openBoomhut());
 $('#bouw-regel').addEventListener('click', () => (bhOver(st.bh) ? openBoomhut() : openVijver()));
