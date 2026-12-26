@@ -719,3 +719,36 @@ button.sf-gast { cursor: pointer; } button.sf-gast:focus-visible { outline: 3px 
 /* afwisselen */
 .plek { position: relative; } .plek.dicht { background: #f1e7cf; } .plek.dicht img { filter: grayscale(1); opacity: .45; } .plek.dicht::after { content: attr(data-nog); position: absolute; top: 6px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #4d2c14; color: #fff; font: 800 .8rem var(--kop); }
 .af-keuze { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 520px; margin: 14px auto; } .af-keuze .plek { padding: 10px 6px 12px; } .af-keuze .plek img { max-width: 76px; } .af-keuze .plek-naam { font-size: 1rem; } .af-keuze .plek-kort { font-size: .88rem; }
+
+/* Het spoor in de mist */
+.bh-kaart .ts-plaat { width: 128px; flex: none; display: block; }
+.ts { max-width: 720px; margin: 0 auto; }
+.ts h3 { margin: 16px 0 8px; }
+.ts-start { background: #eaf3f7; border: 2px solid #b9d3de; border-radius: 16px; padding: 14px 16px; font-size: 1.12rem; line-height: 1.45; }
+.ts-start p { margin: 0 0 10px; } .ts-start p:last-child { margin: 0; }
+.ts-boek { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ts-dier { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; font-family: inherit; color: var(--inkt); text-align: center; }
+.ts-dier img { width: 84px; height: 84px; object-fit: contain; } .ts-dier b { font-family: var(--kop); font-size: 1.1rem; } .ts-dier span { font-size: .85rem; color: var(--inkt-zacht); }
+.ts-dier.dicht { background: #eef4f7; border-color: #c9dbe3; } .ts-dier.dicht img { filter: brightness(0) blur(5px); opacity: .22; }
+.ts-stop { font-family: var(--kop); font-weight: 800; color: var(--inkt-zacht); margin: 0 0 8px; }
+.ts-brief { display: flex; gap: 14px; background: #fffdf5; border: 2px solid #e5cf9a; border-radius: 4px 16px 16px 16px; padding: 14px 16px; margin: 0 0 14px; font-size: 1.18rem; line-height: 1.55; }
+.ts-brief img { width: 64px; height: 64px; object-fit: contain; flex: none; } .ts-brief p { margin: 0 0 6px; }
+.ts-svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.ts-kaart, .ts-meet { margin: 4px 0 8px; }
+.ts-vak { cursor: pointer; outline: none; } .ts-vak:hover { fill: rgba(242, 138, 46, .22); } .ts-vak:focus-visible { stroke: #2f7fd8; stroke-width: 4; }
+.ts-invoer { font-family: var(--kop); font-weight: 800; font-size: 1.5rem; text-align: center; margin: 4px 0 8px; }
+.ts-invoer output { display: inline-block; min-width: 96px; padding: 2px 12px; background: #fff; border: 3px solid #4d2c14; border-radius: 12px; }
+.ts-pad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 460px; margin: 0 auto; }
+.ts-pad button { font-family: var(--kop); font-weight: 800; font-size: 1.35rem; min-height: 48px; background: #fff; border: 3px solid #4d2c14; border-radius: 12px; color: var(--inkt); } .ts-pad .ts-wis { grid-column: span 2; font-size: 1.1rem; }
+.ts-raadsel { display: flex; gap: 14px; align-items: center; } .ts-raadsel img { width: 96px; height: 110px; object-fit: contain; flex: none; } .ts-zegt { margin: 0 0 6px; color: var(--inkt-zacht); }
+.ts-clues { background: #fff8dc; border: 2px dashed #d8b765; border-radius: 12px; padding: 10px 14px; margin-top: 12px; } .ts-clues[hidden] { display: none; }
+.ts-clues b, .ts-nieuweclue b { font-family: var(--kop); } .ts-clues ol { margin: 4px 0 0; padding-left: 1.3em; line-height: 1.5; font-size: 1.08rem; } .ts-clues p { margin: 4px 0 0; }
+.ts-nieuweclue { background: #fff8dc; border: 2px solid #d8b765; border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 1.15rem; } .ts-nieuweclue p { margin: 2px 0 0; }
+.ts-vind .ts-clues { margin: 0 0 10px; }
+.ts-slot { text-align: center; }
+.ts-podium { position: relative; height: 250px; overflow: hidden; border-radius: 18px; background: linear-gradient(#bfe3f2 55%, #8fc968 55%); }
+.ts-podium img { height: 220px; margin-top: 18px; }
+.ts-podium i { position: absolute; width: 75%; height: 90px; border-radius: 50%; background: rgba(255, 255, 255, .88); filter: blur(12px); top: 25%; left: -10%; animation: ts-weg 2.2s ease-in forwards; } .ts-podium i:nth-of-type(2) { left: 35%; top: 45%; --kant: 110%; } .ts-podium i:nth-of-type(3) { left: 10%; top: 65%; }
+@keyframes ts-weg { to { transform: translateX(var(--kant, -120%)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ts-podium i { display: none; } }
+@media (max-width: 560px) { .ts-boek { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ts-brief { padding: 12px; gap: 10px; font-size: 1.1rem; } .ts-brief img { width: 46px; height: 46px; } .ts-raadsel img { width: 70px; height: 84px; } }
