@@ -199,7 +199,7 @@ const st = {
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
   lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0, hks: 0,
-  ond: {}, klussen: null, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
+  ond: {}, klussen: null, vrij: false, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
   sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
@@ -258,7 +258,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -284,7 +284,7 @@ function bewaarNu() {
       ...vreemd, af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
     schrijfOpslag(SID, s);
   } catch (e) {}
@@ -854,7 +854,7 @@ function sluitOefen() {
 }
 
 function startBestelling(ond = 'tafels', klus = null) {
-  audio(); if (!klus && rust(ond)) return toonRust(ond);
+  audio(); if (!klus && missieEerst()) return toonMissie(PLEK[ond].naam.toLowerCase()); if (!klus && rust(ond)) return toonRust(ond);
   sessie = { soort: 'bestelling', ond, klus, nr: 0, totaal: klus ? ((REKEN[ond] && REKEN[ond].klusVragen) || KLUS_VRAGEN) : ond === 'snel' ? 10 : 6, uitslag: [], energie: 0, nuMakkelijker: null };
   openOefen(klus ? `Klus ${klus.nr} van ${st.klussen.lijst.length}: ${PLEK[ond].klus}` : PLEK[ond].klus); volgendeVraag();
 }
@@ -1116,7 +1116,7 @@ function eindeBestelling() {
 
 /* ---------- eierrace: 1 minuut tafels tegen je eigen record ---------- */
 function startRace() {
-  audio(); if (rust('tafels')) return toonRust('tafels');
+  audio(); if (missieEerst()) return toonMissie('de Eierrace'); if (rust('tafels')) return toonRust('tafels');
   openOefen('Eierrace');
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/kip2.webp" alt="">
     <h3>Eierrace</h3><p>Maak in één minuut zoveel mogelijk tafelsommen. Je racet tegen je eigen record${st.raceRecord ? ` van <b>${st.raceRecord}</b>` : ''}.<br>Elke goede som geeft 1 energie.</p>
@@ -1278,7 +1278,7 @@ function tekenVraagTaal() {
 
 /* ---------- Tractorrace: zinnen lezen, klopt het? ---------- */
 function startTractor() {
-  audio(); if (rust('snel')) return toonRust('snel');
+  audio(); if (missieEerst()) return toonMissie('de tractorschuur'); if (rust('snel')) return toonRust('snel');
   openOefen('Tractorrace');
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/tractor.webp" alt="">
     <h3>Tractorrace</h3><p>Lees zo veel mogelijk zinnen in één minuut. Klopt de zin? Tik op <b>Klopt</b>. Klopt hij niet? Tik op <b>Klopt niet</b>.<br>Bij elke goede zin rijdt je tractor een stukje verder${st.trRecord ? `. Je record is <b>${st.trRecord}</b>` : ''}.</p>
@@ -1341,7 +1341,7 @@ function eindeTractor() {
 
 /* ---------- Leesminuut: hardop woorden lezen ---------- */
 function startLeesminuut() {
-  audio(); if (rust('snel')) return toonRust('snel');
+  audio(); if (missieEerst()) return toonMissie('de tractorschuur'); if (rust('snel')) return toonRust('snel');
   openOefen('Leesminuut');
   const niv = ondState('snel').niv, voorstel = niv <= 1 ? 1 : niv <= 3 ? 2 : 3;
   const rec = k => { const l = st.lm[k] || []; return l.length ? Math.max(...l) : 0; };
@@ -1987,9 +1987,9 @@ body.addEventListener('click', e => {
 });
 $('#schuur').addEventListener('click', () => openSchuur());
 /* ---------- het spoor in de mist (tocht.js) ---------- */
-function tekenTocht() { const el = $('#tocht'), k = MV_TOCHT.kaartje(st.sp, dagNr(), SID); el.classList.toggle('roept', k.roept); el.innerHTML = k.html; }
+function tekenTocht() { const el = $('#tocht'), wacht = missieEerst() > 0, k = MV_TOCHT.kaartje(st.sp, dagNr(), SID, wacht); el.classList.toggle('roept', k.roept && !wacht); el.innerHTML = k.html; }
 $('#tocht').addEventListener('click', () => {
-  if (sessie) return; audio();
+  if (sessie) return; audio(); if (missieEerst()) return toonMissie('Het spoor in de mist');
   MV_TOCHT.open({ body, openOefen, geluid, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), sp: () => st.sp, dag: dagNr, speler: () => SID, bewaar: bewaarNu, open: () => !oefen.hidden && !!body.querySelector('.ts'),
     niveaus: () => ({ kaart: ondState('meetkunde').niv, meten: ondState('meten').niv, lezen: ondState('lezen').niv }), startSessie: () => { sessie = { soort: 'tocht', wacht: true }; }, klaarSessie: () => { sessie = null; laatsteActie = 0; },
     beloon: (e, n) => { st.energie += e; if (n) gitaarMist = gitaarMist.concat(groei(n)); tekenVoorraad(); bonk('#pil-energie'); } });
@@ -2034,6 +2034,7 @@ document.addEventListener('keydown', telTijd, true);
    DE LANDBOUWSHOW — een korte oefentoets met alles door elkaar
    ====================================================================== */
 function startShow() {
+  if (missieEerst()) return toonMissie('de Landbouwshow');
   if (sessie) return;
   audio();
   openOefen('De Landbouwshow');
@@ -2215,6 +2216,12 @@ function toonOuders(id) {
       <p>Leesminuut (woorden per minuut): ${lmTekst}<br>Tractorrace record: ${s.tr || 0} zinnen · Eierrace record: ${s.rr || 0} sommen<br>
       Landbouwshow: ${shows.length ? shows.map(x => `${datumVan(x[0])}: ${x[1]}/${x[2]}`).join(' · ') : 'nog niet gedaan'}</p>
     </section>
+    <section><h3>De dagmissie</h3>
+      <p>Speelt ${SPELERS[id].naam} op een dag, dan doet hij eerst vier korte klussen van samen ongeveer 10 minuten. Daarna mag hij vrij oefenen. Er zitten <b>2 of 3 aandachtsgebieden</b> in en <b>1 of 2 dingen die al beter gaan</b>. De laatste klus is er altijd een die goed gaat.</p>
+      ${s.kb && s.kb.dag === vandaag() && s.kb.a ? `<p>Vandaag extra aandacht voor: <b>${s.kb.a.map(k => NAAM_OND[k].toLowerCase()).join('</b>, <b>')}</b>. Gaat al beter: <b>${s.kb.lijst.filter(k => !s.kb.a.includes(k)).map(k => NAAM_OND[k].toLowerCase()).join('</b> en <b>')}</b>. Klaar: ${s.kb.klaar.length} van ${s.kb.lijst.length}.</p>` : ''}
+      <label class="schakel klein-schakel"><input type="checkbox" id="missie-aan" ${s.vrij ? '' : 'checked'}><span class="schakel-bol"></span><span>Eerst de dagmissie, dan vrij oefenen</span></label>
+      <p class="klein">Een dag niet spelen mag gewoon. Een aandachtsgebied is een onderdeel waarvan de laatste antwoorden minder dan 70% goed waren, of dat hij nog nooit deed. De jongens zien niet welke dat zijn. Boerderij, boomhut, vijver, schuur en gitaar blijven altijd open.</p>
+    </section>
     <section><h3>Afwisselen</h3>
       <p>Heeft ${SPELERS[id].naam} ${AF.rondes} keer op dezelfde plek geoefend, dan gaat die plek even dicht. Na <b>${AF.anders} verschillende andere dingen</b> gaat die weer open. Heen en weer gaan tussen twee plekken helpt dus niet. De klussen van vandaag kan hij altijd doen.</p>
       ${afS.uit ? '' : `<p>${afDicht.length ? `Nu dicht: <b>${afDicht.map(p => p.kort.toLowerCase()).join('</b> en <b>')}</b>.` : 'Op dit moment is alles open.'}</p>`}
@@ -2258,6 +2265,7 @@ function toonOuders(id) {
     if (id === SID) { st.lh[LH[i]] = c.checked; pasLeeshulpToe(); bewaarNu(); }
     else pasAan(d => { const a = (d.lh || lhStr).split(''); a[i] = c.checked ? '1' : '0'; d.lh = a.join(''); });
   }));
+  $('#missie-aan').addEventListener('change', e => { const v = !e.target.checked; if (id === SID) { st.vrij = v; bewaarNu(); tekenKlussen(); } else pasAan(d => { d.vrij = v ? 1 : 0; }); });
   $('#af-aan').addEventListener('change', e => {
     const uit = !e.target.checked;
     if (id === SID) { st.af.uit = uit; bewaarNu(); } else pasAan(d => { d.af = (uit ? '-' : '') + leesAf(d.af).h; });
@@ -2331,7 +2339,7 @@ function tekenPlekken() {
   });
 }
 function openPlek(k) {
-  audio(); if (rust(k)) return toonRust(k);
+  audio(); if (missieEerst()) return toonMissie(PLEK[k].naam.toLowerCase()); if (rust(k)) return toonRust(k);
   const p = PLEK[k];
   sessie = { soort: 'plek', ond: k, wacht: true };
   openOefen(p.naam);
@@ -2358,29 +2366,41 @@ function openPlek(k) {
 }
 
 /* klussenbord: elke dag een nieuwe mix, met meer aandacht voor lastige en lang niet geoefende onderdelen */
+const recentVan = o => (o.hist && o.hist.length ? o.hist.reduce((a, b) => a + b, 0) / o.hist.length : null);
+/* Dagmissie: 2 of 3 aandachtsgebieden (minder dan 70% goed, of nog nooit gedaan) en 1 of 2 dingen die al beter gaan. */
 function maakKlussen() {
-  const keys = PLEKKEN.map(p => p.k);
-  const rang = l => l.map(k => [k, klusScore(k)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-  const taal = rang(keys.filter(k => TAAL_KEYS.includes(k))), reken = rang(keys.filter(k => !TAAL_KEYS.includes(k)));
-  const nT = taal.length ? Math.floor(KLUS_AANTAL / 2) : 0;
-  const gekozen = reken.slice(0, KLUS_AANTAL - nT).concat(taal.slice(0, nT));
-  // afwisselen: rekenen, taal, rekenen, taal
-  const lijst = []; const rr = gekozen.filter(k => !TAAL_KEYS.includes(k)), tt = gekozen.filter(k => TAAL_KEYS.includes(k));
-  while (rr.length || tt.length) { if (rr.length) lijst.push(rr.shift()); if (tt.length) lijst.push(tt.shift()); }
-  st.klussen = { dag: vandaag(), lijst, klaar: [], beloond: false };
+  const keys = PLEKKEN.map(p => p.k), pct = k => recentVan(ondState(k)), nooit = k => !ondState(k).tot;
+  const opScore = l => l.map(k => [k, klusScore(k)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  const zwak = keys.filter(k => !nooit(k) && pct(k) != null && pct(k) < .7).sort((a, b) => pct(a) - pct(b));
+  // de twee zwakste altijd; daarna wisselen lastige en nog nooit gedane dingen elkaar af
+  const let3 = zwak.slice(0, 2).concat(opScore([...zwak.slice(2), ...keys.filter(nooit)])), nA = let3.length >= 3 ? 3 : 2;
+  const rest = keys.filter(k => !let3.includes(k)).sort((a, b) => (pct(a) ?? .7) - (pct(b) ?? .7));
+  const aandacht = let3.concat(rest).slice(0, nA), over = keys.filter(k => !aandacht.includes(k)), sterk = over.filter(k => !nooit(k) && (pct(k) ?? 0) >= .7);
+  const goed = opScore(sterk).concat(over.filter(k => !sterk.includes(k)).sort((a, b) => (pct(b) ?? -1) - (pct(a) ?? -1))).slice(0, KLUS_AANTAL - nA);
+  // beginnen of tussendoor even iets dat lukt, en altijd eindigen met iets dat goed gaat
+  const lijst = goed.length > 1 ? [goed[0], ...aandacht, goed[1]] : [...aandacht, ...goed];
+  st.klussen = { dag: vandaag(), lijst, klaar: [], beloond: false, a: aandacht };
   bewaarNu();
 }
-function zorgVoorKlussen() { if (!st.klussen || st.klussen.dag !== vandaag()) maakKlussen(); }
+function zorgVoorKlussen() { const kb = st.klussen; if (!kb || kb.dag !== vandaag() || (!kb.a && !kb.klaar.length)) maakKlussen(); }
+/* eerst de dagmissie, dan vrij oefenen. In het ouderscherm uit te zetten. */
+const missieEerst = () => { if (st.vrij) return 0; zorgVoorKlussen(); return Math.max(0, st.klussen.lijst.length - st.klussen.klaar.length); };
+const nogMissie = n => `${n} ${n === 1 ? 'klus' : 'klussen'}`;
+function toonMissie(wat) {
+  const n = missieEerst(), kb = st.klussen;
+  sessie = { soort: 'plek', wacht: true }; openOefen('Eerst je dagmissie'); $('#oefen-status').innerHTML = '';
+  body.innerHTML = `<div class="einde plek-intro"><h3>Nog ${nogMissie(n)}</h3><div class="klussen missie-rij">${klusPlaatjes(kb)}</div><p>${kb.klaar.length ? 'Je bent al goed op weg. ' : ''}Is je dagmissie klaar? Dan gaat ${wat} open en mag je zelf kiezen wat je doet.</p>
+    <div class="knoppen"><button class="knop knop-oranje" id="missie-start">${kb.klaar.length ? 'Verder met de missie' : 'Begin de missie'}</button><button class="knop knop-licht" id="naar-veld">Naar de boerderij</button></div></div>`;
+  $('#missie-start').addEventListener('click', () => startVolgendeKlus()); $('#naar-veld').addEventListener('click', () => sluitOefen()); $('#missie-start').focus();
+}
+const klusPlaatjes = kb => kb.lijst.map((k, i) => { const klaar = kb.klaar.includes(i); return `<div class="klus ${klaar ? 'klaar' : ''}" title="${PLEK[k].klus}"><img src="assets/${PLEK[k].img}.webp" alt="${PLEK[k].klus}"><span>${klaar ? '✓' : i + 1}</span></div>`; }).join('');
 function tekenKlussen() {
   document.querySelectorAll('#plekken .plek').forEach(b => { const n = rust(b.dataset.plek); b.classList.toggle('dicht', !!n); b.setAttribute('aria-label', PLEK[b.dataset.plek].naam + (n ? `, dicht. Doe eerst nog ${dingen(n)}` : '')); if (n) b.dataset.nog = `nog ${n}`; else delete b.dataset.nog; });
   zorgVoorKlussen();
-  const kb = st.klussen, el = $('#klussen'); el.innerHTML = '';
-  kb.lijst.forEach((k, i) => {
-    const klaar = kb.klaar.includes(i);
-    el.insertAdjacentHTML('beforeend', `<div class="klus ${klaar ? 'klaar' : ''}" title="${PLEK[k].klus}"><img src="assets/${PLEK[k].img}.webp" alt=""><span>${klaar ? '✓' : i + 1}</span></div>`);
-  });
+  const kb = st.klussen; $('#klussen').innerHTML = klusPlaatjes(kb);
+  const slotje = missieEerst() > 0; $('#plekken').classList.toggle('op-slot', slotje); $('#btn-show').classList.toggle('op-slot', slotje); $('#plek-slot').hidden = !slotje;
   const alles = kb.klaar.length >= kb.lijst.length;
-  $('#klus-tekst').textContent = alles ? 'Alle klussen van vandaag zijn klaar. Je mag gewoon verder spelen.' : kb.klaar.length ? `Nog ${kb.lijst.length - kb.klaar.length} klussen. Ongeveer ${Math.max(3, (kb.lijst.length - kb.klaar.length) * 3)} minuten.` : 'Vier korte klussen, samen ongeveer 10 minuten.';
+  $('#klus-tekst').textContent = alles ? 'Je dagmissie is klaar. Alles is open, dus kies maar wat je wilt doen.' : kb.klaar.length ? `Nog ${kb.lijst.length - kb.klaar.length} klussen. Ongeveer ${Math.max(3, (kb.lijst.length - kb.klaar.length) * 3)} minuten.` : 'Vier korte klussen, samen ongeveer 10 minuten. Daarna gaat alles open.';
   const bw = $('#bouw-regel'), bh = st.bh; bw.hidden = false; bw.classList.toggle('roept', bh.beurt > 0);
   bw.innerHTML = `<img src="assets/bh_dak_${BOOMHUT.kleuren[bh.dak]}.webp" alt=""><span>${bh.beurt ? 'Je bouwbeurt is klaar. Ga naar de boomhut.' : bh.dag === dagNr() ? 'Vandaag gebouwd. Morgen mag je weer.' : 'Na je eerste klus mag je bouwen aan de boomhut.'}</span>`;
   if (!bhOver(bh)) bw.innerHTML = `<img src="assets/vj_${vjVol() ? 'worm' : 'schep'}.webp" alt=""><span>${st.vj.dag === dagNr() ? 'Vandaag kreeg je een extra worm. Morgen weer.' : 'Na je eerste klus krijg je een extra worm voor de vijver.'}</span>`;
@@ -2440,6 +2460,7 @@ function toonRust(k) {
   $('#naar-veld').addEventListener('click', () => sluitOefen());
 }
 function energieTip(begin) {
+  if (missieEerst()) return lisa(`${begin} Verdien nieuwe energie met je dagmissie.`, [['Doe mee', () => startVolgendeKlus(), 'knop-oranje']]);
   const [p] = andereDingen([], 1);
   lisa(`${begin} Verdien nieuwe energie met: ${p.klus}.`, [['Doe mee', () => startBestelling(p.k), 'knop-oranje']]);
 }
@@ -2457,7 +2478,7 @@ function eindeKlus() {
   tekenAlles();
   const vrij = sessie.mistVrij || [];
   body.innerHTML = `<div class="einde"><img class="groot" src="assets/${alles ? 'kist' : PLEK[sessie.ond].img}.webp" alt="">
-    <h3>${alles ? 'Alle klussen klaar!' : 'Klus klaar!'}</h3>
+    <h3>${alles ? 'Je dagmissie is klaar!' : 'Klus klaar!'}</h3>
     <p>Je verdiende <b>${sessie.energie} energie</b>.${alles ? '' : ` Nog ${kb.lijst.length - kb.klaar.length} ${kb.lijst.length - kb.klaar.length === 1 ? 'klus' : 'klussen'} te gaan.`}</p>
     ${beurt ? '<p>Je hebt een <b>bouwbeurt</b> verdiend voor je boomhut.</p>' : ''}${vjBeurt ? '<p>Voor de vijver krijg je een extra <b>schep</b> en <b>worm</b>.</p>' : ''}${sfOpen() && gasten() < SCHUUR.gasten.length ? `<p>Nog ${totGast()} goede antwoorden, dan komt er een nieuwe gast op het schuurfeest.</p>` : ''}${beloning}${vrij.length ? '<p>En kijk: er is mist opgetrokken!</p>' : ''}
     <div class="knoppen">${alles ? '' : '<button class="knop knop-oranje" id="klus-verder">Volgende klus</button>'}${st.bh.beurt ? '<button class="knop knop-licht" id="naar-hut">Bouw aan de boomhut</button>' : '<button class="knop knop-licht" id="naar-vijver">Naar de vijver</button>'}<button class="knop knop-groen" id="naar-veld">Naar de boerderij</button></div></div>`;
@@ -2465,7 +2486,7 @@ function eindeKlus() {
   const hut = $('#naar-hut'); if (hut) hut.addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); openBoomhut(); });
   const vj = $('#naar-vijver'); if (vj) vj.addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); openVijver(); });
   if (!alles) $('#klus-verder').addEventListener('click', () => startVolgendeKlus());
-  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (alles) lisa('Super gedaan. Alle klussen van vandaag zijn klaar. Je mag nog verder spelen als je zin hebt.'); });
+  $('#naar-veld').addEventListener('click', () => { sluitOefen(); toonMistWeg(vrij); if (alles) lisa('Super gedaan. Je dagmissie is klaar. Nu is alles open. Kies maar wat je leuk vindt.'); });
   (alles ? $('#naar-veld') : $('#klus-verder')).focus();
   bewaarNu();
 }
@@ -2499,7 +2520,7 @@ function start() {
       String(x[8] || '').split('|').filter(Boolean).forEach(f => { const [a, b] = f.split(':'); o.fouten[a] = +b; });
       st.ond[k] = o;
     });
-    st.klussen = s.kb || null; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
+    st.klussen = s.kb || null; st.vrij = !!s.vrij; st.trRecord = s.tr || 0; if (s.lm) st.lm = Object.assign(st.lm, s.lm);
     if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
     else zetLeeshulp(SPELERS[SID].leeshulp);
     st.hw = leesHw(s.hw); st.hk = s.hk || 0; st.hks = s.hks || 0;

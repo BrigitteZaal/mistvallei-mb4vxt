@@ -752,3 +752,8 @@ button.sf-gast { cursor: pointer; } button.sf-gast:focus-visible { outline: 3px 
 @keyframes ts-weg { to { transform: translateX(var(--kant, -120%)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ts-podium i { display: none; } }
 @media (max-width: 560px) { .ts-boek { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ts-brief { padding: 12px; gap: 10px; font-size: 1.1rem; } .ts-brief img { width: 46px; height: 46px; } .ts-raadsel img { width: 70px; height: 84px; } }
+
+/* Eerst de dagmissie */
+.plek-slot { margin: 2px 0 8px; font-size: .98rem; color: var(--inkt-zacht); }
+.plekken.op-slot .plek img { opacity: .45; filter: grayscale(.6); } #btn-show.op-slot { opacity: .6; }
+.missie-rij { justify-content: center; max-width: 340px; margin: 10px auto; }
