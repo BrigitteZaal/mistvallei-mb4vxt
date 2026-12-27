@@ -844,7 +844,7 @@ const oefen = $('#oefen'), body = $('#oefen-body');
 let sessie = null;
 $('#oefen-sluit').addEventListener('click', () => sluitOefen());
 
-function openOefen(titel) { $('#oefen-titel').textContent = titel; oefen.hidden = false; document.body.style.overflow = 'hidden'; if (document.activeElement) document.activeElement.blur(); $('.oefen-doos').focus(); }
+function openOefen(titel) { $('.oefen-doos').classList.remove('ts-vol'); $('#oefen-titel').textContent = titel; oefen.hidden = false; document.body.style.overflow = 'hidden'; if (document.activeElement) document.activeElement.blur(); $('.oefen-doos').focus(); }
 function sluitOefen() {
   if (sessie && ((sessie.soort === 'bestelling' && !sessie.klus && sessie.uitslag.length >= 3) || (['race', 'tractor'].includes(sessie.soort) && sessie.goed >= 3))) telRonde(); // halverwege weglopen telt ook
   if (sessie && sessie.timer) clearInterval(sessie.timer);
@@ -1987,10 +1987,10 @@ body.addEventListener('click', e => {
 });
 $('#schuur').addEventListener('click', () => openSchuur());
 /* ---------- het spoor in de mist (tocht.js) ---------- */
-function tekenTocht() { const el = $('#tocht'), wacht = missieEerst() > 0, k = MV_TOCHT.kaartje(st.sp, dagNr(), SID, wacht); el.classList.toggle('roept', k.roept && !wacht); el.innerHTML = k.html; }
+function tekenTocht() { MV_TOCHT.losLopers($('#los-lopers'), st.sp); const el = $('#tocht'), wacht = missieEerst() > 0, k = MV_TOCHT.kaartje(st.sp, dagNr(), SID, wacht); el.classList.toggle('roept', k.roept && !wacht); el.innerHTML = k.html; }
 $('#tocht').addEventListener('click', () => {
   if (sessie) return; audio(); if (missieEerst()) return toonMissie('Het spoor in de mist');
-  MV_TOCHT.open({ body, openOefen, geluid, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), sp: () => st.sp, dag: dagNr, speler: () => SID, bewaar: bewaarNu, open: () => !oefen.hidden && !!body.querySelector('.ts'),
+  MV_TOCHT.open({ body, openOefen, geluid, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), sp: () => st.sp, dag: dagNr, speler: () => SID, bewaar: bewaarNu, open: () => !oefen.hidden && !!body.querySelector('.ts, .ts-wereld'), munt: () => { st.munten++; tekenVoorraad(); geluid.munt(); bewaarNu(); },
     niveaus: () => ({ kaart: ondState('meetkunde').niv, meten: ondState('meten').niv, lezen: ondState('lezen').niv }), startSessie: () => { sessie = { soort: 'tocht', wacht: true }; }, klaarSessie: () => { sessie = null; laatsteActie = 0; },
     beloon: (e, n) => { st.energie += e; if (n) gitaarMist = gitaarMist.concat(groei(n)); tekenVoorraad(); bonk('#pil-energie'); } });
 });
