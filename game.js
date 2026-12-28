@@ -166,6 +166,7 @@ function schrijfOpslag(id, s) {
   const okLs = lsZet(naam, tekst);
   let klein = tekst;
   if (koekCodeer(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(pakIn(s)); // eerst inpakken, daarbij gaat niets verloren
+  if (koekCodeer(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(Object.assign(JSON.parse(klein), { gr: undefined })); // de pijltjes kunnen als eerste weg uit de reserve
   if (koekCodeer(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(Object.assign(JSON.parse(klein), { kb: null, lm: undefined, dg: String(s.dg || '').split('.').slice(-15).join('.') }));
   // past het nog niet, dan gaat de herhaallijst uit de reserve (de gewone opslag houdt alles)
   if (koekCodeer(klein).length + naam.length > KOEK_MAX) klein = JSON.stringify(Object.assign(JSON.parse(klein), { hw: '' }));
@@ -203,6 +204,7 @@ const st = {
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
   sf: { n: 0, heb: 0, basis: 0, klank: 0, tempo: 1, nr: 0, lied: [] }, // schuurfeest: n = delen klaar, basis = goede antwoorden bij de opening
+  gr: {}, // groei per onderdeel: de laatste 20 antwoorden, elk als één teken (niveau en goed of fout)
   af: { uit: false, h: '' }, // afwisselen: de laatste rondes, één letter per ronde
   sp: MV_TOCHT.nieuwSp(), // het spoor in de mist
   gi: { dag: 0, keer: 0, s: [], m: 0, b: 0, g: 0, gd: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
@@ -258,7 +260,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -281,7 +283,7 @@ function bewaarNu() {
     // heeft een ander tabblad intussen verder gespeeld? Bewaar die stand dan eerst als kopie.
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
-      ...vreemd, af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
+      ...vreemd, gr: grTekst(st.gr), af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
@@ -832,6 +834,7 @@ function registreer(goed) {
   const t = ondState(sessie.ond);
   onthoud(sessie.vraag, goed);
   t.laatst = dagNr(); t.tot = (t.tot || 0) + 1; if (goed) t.goed = (t.goed || 0) + 1;
+  st.gr[sessie.ond] = ((st.gr[sessie.ond] || '') + grTeken(t.niv, goed)).slice(-GR_MAX);
   t.hist.push(goed ? 1 : 0); if (t.hist.length > 10) t.hist.shift();
   const som = t.hist.reduce((a, b) => a + b, 0);
   if (t.hist.length >= 10 && som >= 8 && t.niv < NIVEAUS.length - 1) { t.niv++; t.hist = []; return 'omhoog'; }
@@ -2114,6 +2117,37 @@ function zetNiveauIn(s, k, niv) {
   if (!Array.isArray(x)) x = [0, '', 0, 0, 0, 0, 0, 0, ''];
   x[0] = niv; x[1] = ''; x[3] = niv; s.od[k] = x;
 }
+/* Groei: vergelijk de nieuwste helft van de laatste 20 antwoorden met de helft ervoor.
+   Waarde per antwoord = niveau + goed (1) of fout (0). Een niveau erbij weegt dus zwaarder dan een paar foutjes. */
+const GR_MAX = 20, GR_MIN = 12, GR_VERSCHIL = .3;
+const grTeken = (niv, goed) => (niv * 2 + (goed ? 1 : 0)).toString(36);
+const grTekst = gr => Object.keys(NAAM_OND).map(k => gr[k] || '').join('.');
+function grUit(s, id) {
+  const ks = Object.keys(NAAM_OND), gr = {};
+  if (typeof s.gr === 'string') { s.gr.split('.').forEach((x, i) => { if (ks[i]) gr[ks[i]] = x; }); return gr; }
+  // stand van vóór de pijltjes: opbouwen uit de reservekopieën en de laatste antwoorden
+  const reeks = [...leesKopieen(id).map(k => k.s), s];
+  ks.forEach(k => {
+    let tot = 0, start = null, h = '';
+    reeks.forEach(x => {
+      const o = ondUit(x, k, id), b = k === 'tafels' ? (x.n || {}).start : ((x.od || {})[k] || [])[3];
+      if (o.tot < tot) { h = ''; tot = 0; } // een oudere stand teruggezet
+      if (start !== null && b !== start) h = ''; // niveau met de hand ingesteld
+      start = b; const nieuw = o.tot - tot; tot = o.tot;
+      if (nieuw > 0) h += o.hist.slice(-nieuw).map(g => grTeken(o.niv, g)).join('');
+    });
+    gr[k] = h.slice(-GR_MAX);
+  });
+  return gr;
+}
+function groeiVan(h) { // 1 = groei, 0 = gelijk, -1 = zakt, null = nog te weinig antwoorden
+  if (!h || h.length < GR_MIN) return null;
+  const w = [...h].map(c => { const n = parseInt(c, 36); return (n >> 1) + (n & 1); }), m = Math.floor(w.length / 2), gem = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const d = gem(w.slice(-m)) - gem(w.slice(0, m)); return d >= GR_VERSCHIL - 1e-9 ? 1 : d <= -GR_VERSCHIL + 1e-9 ? -1 : 0;
+}
+const GROEI = { '1': ['op', '↑', 'groeit'], '0': ['gelijk', '=', 'blijft gelijk'], '-1': ['neer', '↓', 'zakt'] };
+function groeiTeken(h) { const g = GROEI[groeiVan(h)]; return g ? `<span class="groei ${g[0]}" role="img" aria-label="${g[2]}" title="${g[2]}">${g[1]}</span>` : '<span class="groei"></span>'; }
+
 function dagenUit(s) { const d = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [a, b] = x.split('-'); d[a] = +b; }); return d; }
 
 const vragenIn = s => Object.keys(NAAM_OND).reduce((a, k) => a + ondUit(s, k).tot, 0);
@@ -2142,7 +2176,7 @@ function openOuders() {
 }
 function toonOuders(id) {
   const s = spelerData(id) || {};
-  const nu = dagNr();
+  const nu = dagNr(), gr = grUit(s, id);
   const dagen = dagenUit(s);
   // weken van maandag tot zondag, vanaf de week van vandaag (of eerder als er al geoefend is) tot de toetsweek
   const eerste = Math.min(nu, ...Object.keys(dagen).map(Number));
@@ -2203,9 +2237,10 @@ function toonOuders(id) {
     <section><h3>Onderdelen en niveau</h3>
       ${zwak.length || nooit.length ? `<p class="advies">${zwak.length ? `Aandacht voor: <b>${zwak.join('</b> en <b>')}</b>. ` : ''}${nooit.length ? `Nog niet geoefend: ${nooit.join(', ')}.` : ''}</p>` : ''}
       <div class="tabel-scroll"><table class="onderdelen"><thead><tr><th>Onderdeel</th><th>Niveau</th><th>Laatste 10</th><th>Alles</th><th>Laatst</th></tr></thead><tbody>
-      ${rijen.map(r => `<tr><td>${NAAM_OND[r.k]}</td><td><select data-niv="${r.k}" aria-label="Niveau ${NAAM_OND[r.k]}">${NIVEAUS.map((n, i) => `<option value="${i}" ${i === r.o.niv ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+      ${rijen.map(r => `<tr><td>${NAAM_OND[r.k]}</td><td><select data-niv="${r.k}" aria-label="Niveau ${NAAM_OND[r.k]}">${NIVEAUS.map((n, i) => `<option value="${i}" ${i === r.o.niv ? 'selected' : ''}>${n}</option>`).join('')}</select>${groeiTeken(gr[r.k])}</td>
         <td>${r.recent == null ? '–' : r.recent + '%'}</td><td>${r.totaal == null ? '–' : `${r.totaal}% <span class="klein">(${r.o.tot})</span>`}</td><td>${r.o.laatst ? datumVan(r.o.laatst) : '–'}</td></tr>`).join('')}
       </tbody></table></div>
+      <p class="klein groei-uitleg"><span class="groei op">↑</span> groeit <span class="groei gelijk">=</span> blijft gelijk <span class="groei neer">↓</span> zakt. Dit vergelijkt zijn laatste 10 antwoorden met de 10 daarvoor. Een niveau omhoog of omlaag telt mee. Staat er niets, dan zijn er nog te weinig antwoorden.</p>
       <p class="klein">Het niveau past zich vanzelf aan: omhoog na 8 van de 10 goed, omlaag als het echt niet lukt. Hier kun je het ook zelf instellen, bijvoorbeeld een onderdeel al op M6 laten oefenen. De jongens zien hun niveau niet.</p>
     </section>
     <section><h3>Woorden en sommen die terugkomen</h3>
@@ -2256,8 +2291,9 @@ function toonOuders(id) {
   const pasAan = fn => { const d = leesCookie(id) || leegSpeler(id); fn(d); schrijfSpelerData(id, d); };
   body.querySelectorAll('[data-niv]').forEach(sel => sel.addEventListener('change', () => {
     const k = sel.dataset.niv, niv = +sel.value;
-    if (id === SID) { const o = ondState(k); o.niv = niv; o.start = niv; o.hist = []; bewaarNu(); }
-    else pasAan(d => { d.od = d.od || {}; zetNiveauIn(d, k, niv); });
+    if (id === SID) { const o = ondState(k); o.niv = niv; o.start = niv; o.hist = []; st.gr[k] = ''; bewaarNu(); }
+    else pasAan(d => { const g = grUit(d, id); g[k] = ''; d.gr = grTekst(g); d.od = d.od || {}; zetNiveauIn(d, k, niv); });
+    sel.nextElementSibling.outerHTML = groeiTeken(''); // zelf ingesteld: opnieuw beginnen met vergelijken
   }));
   const LH = ['ruim', 'voorlees', 'flits'];
   body.querySelectorAll('[data-olh]').forEach(c => c.addEventListener('change', () => {
@@ -2503,6 +2539,7 @@ function start() {
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
     st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.af = leesAf(s.af);
+    st.gr = grUit(s, SID);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
     st.mist = s.mi.split('').map(x => x === '1');

@@ -797,3 +797,6 @@ button.sf-gast { cursor: pointer; } button.sf-gast:focus-visible { outline: 3px 
 .ts-wereld::before { content: ''; position: absolute; inset: 0; background: url(assets/vallei_waas.webp) center / cover; }
 .ts-lamp { z-index: 960; } .ts-lamp .ts-lisa { display: none; width: 74px; left: -37px; top: -112px; } .ts-lamp.loopt img { display: none; } .ts-lamp.loopt .ts-lisa { display: block; }
 .ts-land:not(.ts-boven)::before { content: ''; position: absolute; left: 0; top: -899px; width: 1600px; height: 900px; transform: scaleY(-1); background: linear-gradient(rgba(150, 203, 238, 0) 20px, #96cbee 170px), url(assets/vallei.webp) 0 0 / 1600px 900px; }
+
+/* Ouderscherm: klein teken voor groei naast het niveau */
+.groei { display: inline-block; width: 1.1em; margin-left: 6px; text-align: center; font-weight: 700; } .groei.op { color: #3b7d2c; } .groei.gelijk { color: #75695a; } .groei.neer { color: #b4501f; } .groei-uitleg .groei { margin-left: 0; } .groei-uitleg .groei + .groei, .groei-uitleg .groei:not(:first-child) { margin-left: 8px; }
