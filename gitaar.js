@@ -83,6 +83,8 @@ function toonErin(d, sr, midi) {
 /* De stemmer. Bij elke aanslag onthoudt hij wat er al klonk en kijkt daarna alleen naar wat erbij is gekomen.
    Zo storen snaren die nog naklinken niet. voer(d, t): d = laatste 16384 samples, t = seconden. */
 const STEM_N = 16384;
+/* G, B en e zijn vaak dikke, gladde snaren: hun hoge boventonen klinken iets te hoog. Daar luisteren we vooral naar de eerste drie, anders lijkt een goede G te hoog. */
+const STEM_WEEG = [0, 1, 2, 1.5, .3, .1, .05];
 function maakStemmer(sr) {
   const maten = [8192, STEM_N].map(L => { const w = new Float64Array(L); for (let i = 0; i < L; i++) w[i] = (.5 - .5 * Math.cos(2 * Math.PI * i / L)) * 2 / L; return { L, w }; });
   const beeld = (d, { L, w }) => { const re = new Float64Array(STEM_N), im = new Float64Array(STEM_N), o = STEM_N - L; for (let i = 0; i < L; i++) re[i] = d[o + i] * w[i]; fft(re, im); const top = Math.ceil(1500 * STEM_N / sr), m = new Float64Array(top); for (let i = 0; i < top; i++) m[i] = Math.hypot(re[i], im[i]); return m; };
@@ -110,7 +112,7 @@ function maakStemmer(sr) {
     }
     if (!best || best.c < .42) return { deel, f: null };
     /* precies meten: boventonen die niet door een andere snaar gestoord worden wegen het zwaarst */
-    const m = best.h.filter(([j]) => j <= 6).map(([j, y]) => [y.f / j, y.m * j * Math.max(.02, y.puur) ** 4]).sort((x, y) => x[0] - y[0]);
+    const m = best.h.filter(([j]) => j <= 6).map(([j, y]) => [y.f / j, y.m * (y.f / j > 170 ? STEM_WEEG[j] : j) * Math.max(.02, y.puur) ** 4]).sort((x, y) => x[0] - y[0]);
     if (!m.length) return { deel, f: null };
     const half = m.reduce((s, x) => s + x[1], 0) / 2; let q = 0, mid = m[0][0]; for (const x of m) { q += x[1]; if (q >= half) { mid = x[0]; break; } }
     const g = m.filter(x => Math.abs(1200 * Math.log2(x[0] / mid)) < 6); return { deel, c: best.c, f: g.reduce((s, x) => s + x[0] * x[1], 0) / g.reduce((s, x) => s + x[1], 0) };
