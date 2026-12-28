@@ -2145,8 +2145,9 @@ function groeiVan(h) { // 1 = groei, 0 = gelijk, -1 = zakt, null = nog te weinig
   const w = [...h].map(c => { const n = parseInt(c, 36); return (n >> 1) + (n & 1); }), m = Math.floor(w.length / 2), gem = l => l.reduce((a, b) => a + b, 0) / l.length;
   const d = gem(w.slice(-m)) - gem(w.slice(0, m)); return d >= GR_VERSCHIL - 1e-9 ? 1 : d <= -GR_VERSCHIL + 1e-9 ? -1 : 0;
 }
-const GROEI = { '1': ['op', '↑', 'groeit'], '0': ['gelijk', '=', 'blijft gelijk'], '-1': ['neer', '↓', 'zakt'] };
-function groeiTeken(h) { const g = GROEI[groeiVan(h)]; return g ? `<span class="groei ${g[0]}" role="img" aria-label="${g[2]}" title="${g[2]}">${g[1]}</span>` : '<span class="groei"></span>'; }
+const GROEI = { '1': ['op', 'M8 14V3M3 7.5L8 2.5L13 7.5', 'groeit'], '0': ['gelijk', 'M2.5 5.5H13.5M2.5 11H13.5', 'blijft gelijk'], '-1': ['neer', 'M8 2V13M3 8.5L8 13.5L13 8.5', 'zakt'] };
+const groeiSvg = w => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${GROEI[w][1]}"/></svg>`;
+function groeiTeken(h) { const w = groeiVan(h), g = GROEI[w]; return g ? `<span class="groei ${g[0]}" role="img" aria-label="${g[2]}" title="${g[2]}">${groeiSvg(w)}</span>` : '<span class="groei"></span>'; }
 
 function dagenUit(s) { const d = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [a, b] = x.split('-'); d[a] = +b; }); return d; }
 
@@ -2240,7 +2241,7 @@ function toonOuders(id) {
       ${rijen.map(r => `<tr><td>${NAAM_OND[r.k]}</td><td><select data-niv="${r.k}" aria-label="Niveau ${NAAM_OND[r.k]}">${NIVEAUS.map((n, i) => `<option value="${i}" ${i === r.o.niv ? 'selected' : ''}>${n}</option>`).join('')}</select>${groeiTeken(gr[r.k])}</td>
         <td>${r.recent == null ? '–' : r.recent + '%'}</td><td>${r.totaal == null ? '–' : `${r.totaal}% <span class="klein">(${r.o.tot})</span>`}</td><td>${r.o.laatst ? datumVan(r.o.laatst) : '–'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="klein groei-uitleg"><span class="groei op">↑</span> groeit <span class="groei gelijk">=</span> blijft gelijk <span class="groei neer">↓</span> zakt. Dit vergelijkt zijn laatste 10 antwoorden met de 10 daarvoor. Een niveau omhoog of omlaag telt mee. Staat er niets, dan zijn er nog te weinig antwoorden.</p>
+      <p class="klein groei-uitleg"><span class="groei op">${groeiSvg(1)}</span> groeit <span class="groei gelijk">${groeiSvg(0)}</span> blijft gelijk <span class="groei neer">${groeiSvg(-1)}</span> zakt. Dit vergelijkt zijn laatste 10 antwoorden met de 10 daarvoor. Een niveau omhoog of omlaag telt mee. Staat er niets, dan heeft het spel nog te weinig bewaarde antwoorden om te vergelijken. Dat kan ook na een niveau dat je zelf hebt ingesteld.</p>
       <p class="klein">Het niveau past zich vanzelf aan: omhoog na 8 van de 10 goed, omlaag als het echt niet lukt. Hier kun je het ook zelf instellen, bijvoorbeeld een onderdeel al op M6 laten oefenen. De jongens zien hun niveau niet.</p>
     </section>
     <section><h3>Woorden en sommen die terugkomen</h3>
