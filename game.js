@@ -1292,7 +1292,7 @@ function spreek(tekst, clip) {
 const LETTER_RIJEN = ['qwertyuiop', 'asdfghjkl', "zxcvbnm'"];
 function letterBordHTML() {
   const rij = l => `<div class="letter-rij">${[...l].map(c => `<button class="letter" data-l="${c}">${c}</button>`).join('')}</div>`;
-  return `<div class="letterbord">${LETTER_RIJEN.map(rij).join('')}<div class="letter-rij"><button class="letter" data-l="ë">ë</button><button class="letter" data-l="ï">ï</button><button class="letter letter-weg" data-l="weg" aria-label="Wis">⌫ wis</button></div></div>`;
+  return `<div class="letterbord">${LETTER_RIJEN.map(rij).join('')}<div class="letter-rij"><button class="letter" data-l="ë">ë</button><button class="letter" data-l="ï">ï</button><button class="letter" data-l="ö">ö</button><button class="letter" data-l="ü">ü</button><button class="letter letter-weg" data-l="weg" aria-label="Wis">⌫ wis</button></div></div>`;
 }
 function tekenLetterVakjes(toon) {
   const v = sessie.vraag, w = $('.letters'); if (!w) return;

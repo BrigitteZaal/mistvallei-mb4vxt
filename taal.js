@@ -31,7 +31,7 @@ function categorieVoor(niv, alleenDictee) {
   const c = D.SPELLING.filter(c => c.niv <= niv && (!alleenDictee || c.dictee));
   if (dwing != null) { const t = c.find(x => x.items.some(i => i.w === dwing)); if (t) return t; }
   // nieuwere categorieën vaker
-  const nw = window.MV_NIEUW, gewogen = []; c.forEach(x => { const w = (x.niv >= niv - 1 ? 3 : 1) * (!alleenDictee && nw && x.items.some(i => nw.isNieuw('sp:' + i.w)) ? 2 : 1); for (let i = 0; i < w; i++) gewogen.push(x); });
+  const nw = window.MV_NIEUW, gewogen = []; c.forEach(x => { const w = (x.niv >= niv - 1 ? 3 : 1) * (nw && x.items.some(i => nw.isNieuw('sp:' + i.w)) ? 2 : 1); for (let i = 0; i < w; i++) gewogen.push(x); });
   return K(gewogen);
 }
 function kiesVraag(c, it) {
