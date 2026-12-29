@@ -214,6 +214,7 @@ const st = {
   sp: MV_TOCHT.nieuwSp(), // het spoor in de mist
   rv: { b: '', vis: [], g: 0, keer: 0, dag: 0, k: 0, z: 0 }, // de rivier: b = per plek hoe goed hij die kent, vis = [aantal, grootste cm], g = goede antwoorden, z = vangsten sinds de laatste reuzenvis
   kr: { v: 0, w: '', d: 0, n: 0 }, // de gouden kar: v = goede antwoorden waarbij hij komt, w = wat hij wil (letters), d = dag, n = aantal ruilen
+  dp: MV_DORP.lees(''), // het dorp: b = goede antwoorden bij de vorige bouwstap, d = laatste bouwdag, h = per huis de stappen en kleuren
   gi: { dag: 0, keer: 0, s: [], m: 0, b: 0, g: 0, gd: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
@@ -267,7 +268,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'nw kr rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'dp nw kr rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -292,7 +293,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, gr: grTekst(st.gr), af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), rv: MV_RIVIER.tekst(st.rv), kr: st.kr.n || st.kr.w ? [st.kr.v, st.kr.w, st.kr.d, st.kr.n].join('.') : '', la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), rv: MV_RIVIER.tekst(st.rv), dp: MV_DORP.tekst(st.dp), kr: st.kr.n || st.kr.w ? [st.kr.v, st.kr.w, st.kr.d, st.kr.n].join('.') : '', la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), nw: MV_NIEUW.tekst(st.nw), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -376,7 +377,7 @@ function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad()
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
-  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenKar(); tekenBoomhut(); tekenVijver(); tekenRivier(); tekenSchuur(); tekenTocht();
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenKar(); tekenBoomhut(); tekenVijver(); tekenRivier(); tekenDorp(); tekenSchuur(); tekenTocht();
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -408,6 +409,7 @@ function standaardTip() {
   if (st.bh.beurt) return 'Je hebt een bouwbeurt voor de boomhut. Tik op de boomhut en bouw verder.';
   if (Math.random() < .35) { if (!vjVol() && scheppen() > 0) return 'Je hebt een schep voor de vijver. Wat zou er onder het zand liggen?'; if (kanVissen()) return 'Je hebt een worm. Ga je vissen in de vijver?'; }
   if (kanSchuur() && Math.random() < .6) return `Je hebt genoeg munten en steen voor ${SCHUUR.delen[st.sf.n].naam} van de oude schuur.`;
+  if (MV_DORP.kan(st.dp) && Math.random() < .7) return `Je hebt alles voor ${MV_DORP.stapNaam(st.dp)} van buurvrouw Fatma. Ga maar naar het dorp.`;
   if (kanBouwen() && Math.random() < .5) return `Je kunt verder bouwen aan je boomhut. Je hebt genoeg voor ${BOOMHUT.delen[st.bh.n].naam}.`;
   if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
@@ -1884,6 +1886,11 @@ function haalOp() {
 }
 $('#vijver').addEventListener('click', () => openVijver());
 /* ---------- de rivier (rivier.js): topografie en vissen ---------- */
+/* het dorp staat in dorp.js */
+MV_DORP.zet({ body, openOefen, geluid, eis: eisBalk, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), dp: () => st.dp, goed: () => goedTotaal(), dag: dagNr, bezig: () => !!sessie, voorraad: () => ({ munten: st.munten, hout: st.hout, steen: st.steen }),
+  munten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; }, betaal: (m, h, s) => { st.munten -= m; st.hout -= h; st.steen -= s; }, bewaar: () => { tekenVoorraad(); bewaarNu(); } });
+function tekenDorp() { const el = $('#dorp'), k = MV_DORP.kaartje(st.dp); el.classList.toggle('roept', k.roept); el.innerHTML = k.html; }
+$('#dorp').addEventListener('click', () => MV_DORP.open());
 function tekenRivier() { const el = $('#rivier'), wacht = missieEerst() > 0, k = MV_RIVIER.kaartje(st.rv, SID, wacht); el.classList.toggle('roept', k.roept && !wacht); el.innerHTML = k.html; }
 $('#rivier').addEventListener('click', () => {
   if (sessie) return; audio(); if (missieEerst()) return toonMissie('De rivier');
@@ -2303,6 +2310,9 @@ function toonOuders(id) {
       <p><b>${vjStukken(vjS)} van de ${VIJVER.schat.length}</b> stukken gegraven, <b>${vjS.vis.filter(v => v[0]).length} van de ${VIJVER.vissen.length}</b> vissoorten gevangen, ${vjS.vis.reduce((a, v) => a + v[0], 0)} vissen in totaal.</p>
       <p>Elke dag na de eerste klus krijgt ${SPELERS[id].naam} een extra schep en worm. Ook elke ${VIJVER.per} goede antwoorden geven een schep en een worm. Is de vijver af, dan gaat het vissen gewoon door.</p>
     </section>
+    <section><h3>Het dorp</h3>
+      ${MV_DORP.ouderTekst(s.dp, SPELERS[id].naam)}
+    </section>
     <section><h3>De rivier: topografie</h3>
       ${MV_RIVIER.ouderTekst(s.rv, id, SPELERS[id].naam, datumVan)}
     </section>
@@ -2621,7 +2631,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.rv = MV_RIVIER.lees(s.rv); st.kr = leesKr(s.kr); st.af = leesAf(s.af);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.rv = MV_RIVIER.lees(s.rv); st.dp = MV_DORP.lees(s.dp); st.kr = leesKr(s.kr); st.af = leesAf(s.af);
     st.gr = grUit(s, SID);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
