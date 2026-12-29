@@ -14,7 +14,8 @@ let SID = 'tijs', SPELER = 'Tijs';
 const KETENS = {
   zaad: { max: 5, namen: ['zaadje', 'spruitje', 'tarweplant', 'tarweschoof', 'gouden schoof'] },
   kip:  { max: 5, namen: ['ei', 'kuiken', 'kip', 'haan', 'gouden kip'] },
-  munt: { max: 5, namen: ['koperen munt', 'zilveren munten', 'gouden munten', 'muntenbuidel', 'schatkist'] },
+  munt: { max: 5, namen: ['koperen munt', 'zilveren munten', 'gouden munten', 'muntenbuidel', 'schatkist'], boven: 'juweel' }, // drie schatkisten worden een robijn
+  juweel: { max: 4, samen: 2, namen: ['robijn', 'saffier', 'smaragd', 'diamant'] }, // bij edelstenen zijn er maar twee nodig
   wortel: { max: 5, namen: ['wortelzaad', 'wortelspruit', 'wortelplant', 'bos wortels', 'gouden wortel'] },
   koe:  { max: 5, namen: ['kalfje', 'jonge koe', 'melkkoe', 'stier', 'gouden koe'] },
   zon: { max: 5, namen: ['zonnepitten', 'kiemplantje', 'bloemknop', 'zonnebloem', 'gouden zonnebloem'] },
@@ -23,7 +24,7 @@ const KETENS = {
   varken: { max: 5, namen: ['biggetje', 'jong varken', 'varken', 'beer', 'gouden varken'] },
   appel: { max: 5, namen: ['appelpitten', 'kiemplantje', 'jong appelboompje', 'appelboom', 'gouden appelboom'] },
 };
-const LETTER = { zaad: 'z', kip: 'k', munt: 'm', wortel: 'w', koe: 'c', zon: 'o', schaap: 'a', mais: 'i', varken: 'v', appel: 'e' }; // voor de opslag en het ontdekkingsboek
+const LETTER = { zaad: 'z', kip: 'k', munt: 'm', juweel: 'j', wortel: 'w', koe: 'c', zon: 'o', schaap: 'a', mais: 'i', varken: 'v', appel: 'e' }; // voor de opslag en het ontdekkingsboek
 const ZAK = { zaadzak: 'zaad', wortelzak: 'wortel', hooibaal: 'koe', pittenpot: 'zon', voerbak: 'schaap', maismand: 'mais', voerton: 'varken', appelkrat: 'appel' }; // tik erop: kost energie, geeft iets nieuws
 /* Land dat je met munten koopt. Nummer 0 is de eigen boerderij. 'goed' = goede antwoorden sinds het vorige stuk land. */
 const LANDEN = [
@@ -102,6 +103,8 @@ function img(d) {
   if (KETENS[d.t]) return `assets/${d.t}${d.lv}.webp`;
   return `assets/${d.t}.webp`;
 }
+/* wat wordt dit als je er genoeg van samenvoegt? null = mooier kan niet */
+function volgende(d) { const k = KETENS[d.t]; return !k ? null : d.lv < k.max ? { t: d.t, lv: d.lv + 1 } : k.boven ? { t: k.boven, lv: 1 } : null; }
 function zelfde(a, b) { return a && b && a.t === b.t && (a.lv || 0) === (b.lv || 0) && KETENS[a.t]; }
 
 /* ---------- opslag (alleen op dit apparaat) ---------- */
@@ -128,7 +131,7 @@ const KOEK_MAX = 3900;
 // tekens die in een cookie gewoon mogen, blijven één teken lang; dat scheelt veel ruimte
 /* Ingepakte velden voor de cookie: elk vak is één teken (volgorde van PAK_CODES nooit veranderen, alleen achteraan aanvullen) */
 const PAK_TEKENS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_~!*()':@/+=[]{}";
-const PAK_CODES = [...'zkmwcoaiv'].flatMap(l => [1, 2, 3, 4, 5].map(n => l + n)).concat([...'KZWHPVMT'], [...'rtb'].flatMap(l => [l, l + '.1', l + '.2', l + '.3']), [1, 2, 3, 4, 5].map(n => 'e' + n), ['E']);
+const PAK_CODES = [...'zkmwcoaiv'].flatMap(l => [1, 2, 3, 4, 5].map(n => l + n)).concat([...'KZWHPVMT'], [...'rtb'].flatMap(l => [l, l + '.1', l + '.2', l + '.3']), [1, 2, 3, 4, 5].map(n => 'e' + n), ['E'], [1, 2, 3, 4].map(n => 'j' + n));
 function pakIn(s) {
   try {
     const teken = c => { if (!c) return '.'; const i = PAK_CODES.indexOf(c); if (i < 0) throw new Error(c); return PAK_TEKENS[i]; };
@@ -210,6 +213,7 @@ const st = {
   af: { uit: false, h: '' }, // afwisselen: de laatste rondes, één letter per ronde
   sp: MV_TOCHT.nieuwSp(), // het spoor in de mist
   rv: { b: '', vis: [], g: 0, keer: 0, dag: 0, k: 0, z: 0 }, // de rivier: b = per plek hoe goed hij die kent, vis = [aantal, grootste cm], g = goede antwoorden, z = vangsten sinds de laatste reuzenvis
+  kr: { v: 0, w: '', d: 0, n: 0 }, // de gouden kar: v = goede antwoorden waarbij hij komt, w = wat hij wil (letters), d = dag, n = aantal ruilen
   gi: { dag: 0, keer: 0, s: [], m: 0, b: 0, g: 0, gd: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
@@ -241,7 +245,7 @@ function codeer(d) {
 }
 function decodeer(c) {
   if (!c) return null;
-  const map = { z: 'zaad', k: 'kip', m: 'munt', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal', o: 'zon', a: 'schaap', P: 'pittenpot', V: 'voerbak', i: 'mais', v: 'varken', M: 'maismand', T: 'voerton', e: 'appel', E: 'appelkrat' };
+  const map = { z: 'zaad', k: 'kip', m: 'munt', j: 'juweel', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal', o: 'zon', a: 'schaap', P: 'pittenpot', V: 'voerbak', i: 'mais', v: 'varken', M: 'maismand', T: 'voerton', e: 'appel', E: 'appelkrat' };
   const [kop, tik] = c.split('.');
   const t = map[kop[0]]; if (!t) return null;
   const d = { t };
@@ -263,7 +267,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'kr rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -287,7 +291,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, gr: grTekst(st.gr), af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), rv: MV_RIVIER.tekst(st.rv), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), rv: MV_RIVIER.tekst(st.rv), kr: st.kr.n || st.kr.w ? [st.kr.v, st.kr.w, st.kr.d, st.kr.n].join('.') : '', la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -371,7 +375,7 @@ function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad()
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
-  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut(); tekenVijver(); tekenRivier(); tekenSchuur(); tekenTocht();
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenKar(); tekenBoomhut(); tekenVijver(); tekenRivier(); tekenSchuur(); tekenTocht();
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -399,6 +403,7 @@ function speelIntro(n = 0) {
 function standaardTip() {
   const af = st.geb.findIndex(gebKlaar); if (af >= 0) return `${eersteHoofd(GEBOUWEN[af].recepten[st.geb[af].p].naam)} klaar! Tik op ${lidwoord(GEBOUWEN[af].naam)} om te verkopen.`;
   const maak = st.geb.findIndex((g, i) => kanRepareren(i)); if (maak >= 0) return `Je hebt genoeg hout en steen voor ${lidwoord(GEBOUWEN[maak].naam)}. Tik op het kapotte gebouw.`;
+  if (karHier() && karWensen().some(heeftGoud) && Math.random() < .6) return 'De gouden kar is er, en jij hebt iets van goud. Kijk eens bij de bestellingen.';
   if (st.bh.beurt) return 'Je hebt een bouwbeurt voor de boomhut. Tik op de boomhut en bouw verder.';
   if (Math.random() < .35) { if (!vjVol() && scheppen() > 0) return 'Je hebt een schep voor de vijver. Wat zou er onder het zand liggen?'; if (kanVissen()) return 'Je hebt een worm. Ga je vissen in de vijver?'; }
   if (kanSchuur() && Math.random() < .6) return `Je hebt genoeg munten en steen voor ${SCHUUR.delen[st.sf.n].naam} van de oude schuur.`;
@@ -448,21 +453,23 @@ function plaats(i, d) { st.veld[i] = d; tekenVak(i, true); }
 
 function probeerSamen(doel, extra = 0, soortExtra = null) {
   const d = st.veld[doel] || soortExtra;
-  if (!d || !KETENS[d.t] || d.lv >= KETENS[d.t].max) return false;
+  const nieuwSoort = d && volgende(d); if (!nieuwSoort) return false;
   const g = st.veld[doel] ? groep(doel, d) : [];
   const n = g.length + extra;
-  if (n < 3) return false;
-  const vijftallen = Math.floor(n / 5), drietallen = Math.floor((n % 5) / 3);
-  const verbruik = vijftallen * 5 + drietallen * 3;
-  const nieuw = vijftallen * 2 + drietallen;
+  const per = KETENS[d.t].samen || 3; if (n < per) return false;
+  const vijftallen = per === 3 ? Math.floor(n / 5) : 0, rest = Math.floor((n - vijftallen * 5) / per);
+  const verbruik = vijftallen * 5 + rest * per;
+  const nieuw = vijftallen * 2 + rest;
   const gesorteerd = g.slice().sort((a, b) => afstand(a, doel) - afstand(b, doel));
   const weg = gesorteerd.slice(0, verbruik - extra);
   weg.forEach(x => { st.veld[x] = null; tekenVak(x); });
   const plekken = [doel, ...weg.filter(x => x !== doel)];
-  const nieuwSoort = { t: d.t, lv: d.lv + 1 };
   for (let j = 0; j < nieuw; j++) plaats(plekken[j], { ...nieuwSoort });
   geluid.samen();
-  if (nieuwSoort.lv === KETENS[d.t].max) lisa(`Wauw, een ${KETENS[d.t].namen[nieuwSoort.lv - 1]}! Mooier wordt het niet.`);
+  const naamN = KETENS[nieuwSoort.t].namen[nieuwSoort.lv - 1];
+  if (nieuwSoort.t === 'juweel') lisa(volgende(nieuwSoort) ? `Wauw, een ${naamN}! Twee dezelfde edelstenen worden samen een nog mooiere.` : 'Wauw, een diamant! Dit is het allermooiste van de hele vallei.');
+  else if (nieuwSoort.t === 'munt' && nieuwSoort.lv === KETENS.munt.max) lisa('Een schatkist! Bewaar hem maar. Drie schatkisten worden samen een robijn.');
+  else if (!volgende(nieuwSoort)) lisa(`Wauw, een ${naamN}! Hier wil koopman Barend van de gouden kar vast iets moois voor geven.`);
   const hier = st.land, wie = SID;
   setTimeout(() => { if (st.land === hier && SID === wie && probeerSamen(doel)) { tekenOrders(); bewaarNu(); } }, 300);
   tekenOrders(); bewaarNu();
@@ -475,7 +482,7 @@ function geenEnergie() {
   energieTip('Je energie is op.');
 }
 
-function tik(i) {
+function tik(i, zeker = false) {
   if (st.mist[i]) { lisa('Daar ligt nog mist. Hoe meer sommen je goed maakt, hoe meer de mist optrekt.'); return; }
   const d = st.veld[i]; if (!d) return;
   const geeftNieuw = ZAK[d.t] || (['kip', 'koe', 'schaap', 'varken'].includes(d.t) && d.lv >= 3 ? d.t : null);
@@ -512,6 +519,12 @@ function tik(i) {
       if (p >= 0) { plaats(p, x); plek = p; }
     });
     geluid.kist(); tekenOrders(); bewaarNu();
+    return;
+  }
+  if (d.t === 'juweel') { wiebel(i); lisa(volgende(d) ? `Dit is een ${naamVan(d)}. Sleep er nog zo een bij, dan wordt het een ${naamVan(volgende(d))}.` : 'Dit is een diamant. Mooier wordt het niet.'); return; }
+  if (d.t === 'munt' && d.lv === KETENS.munt.max && !zeker) { // een schatkist gaat niet per ongeluk open
+    const l = st.land, wie = SID; wiebel(i);
+    lisa(`Drie schatkisten worden samen een robijn. Of wil je deze openmaken voor ${MUNTWAARDE[d.lv - 1]} munten?`, [['Maak open', () => { if (SID === wie && st.land === l && st.veld[i] === d) tik(i, true); }, 'knop-oranje'], ['Bewaar hem', () => lisa(standaardTip())]]);
     return;
   }
   if (d.t === 'munt') {
@@ -603,11 +616,11 @@ function verplaats(van, naar) {
   const a = st.veld[van], b = st.veld[naar];
   if (b && VAST[b.t]) { lisa(`Er staat een ${VAST[b.t].naam} in de weg. Tik erop om hem op te ruimen.`); return; }
   if (b && zelfde(a, b)) {
-    if (b.lv >= KETENS[b.t].max) { lisa('Dit is al het allermooiste. Verder kan het niet.'); return; }
+    if (!volgende(b)) { lisa('Dit is al het allermooiste. Verder kan het niet.'); return; }
     st.veld[van] = null; tekenVak(van);
     if (probeerSamen(naar, 1)) return;
     st.veld[van] = a; tekenVak(van);
-    lisa('Je hebt er drie nodig om samen te voegen. Zoek er nog eentje bij.');
+    lisa(a.t === 'munt' && a.lv === KETENS.munt.max ? 'Je hebt drie schatkisten nodig voor een robijn. Zoek er nog eentje bij.' : 'Je hebt er drie nodig om samen te voegen. Zoek er nog eentje bij.');
     wiebel(naar); return;
   }
   st.veld[naar] = a; st.veld[van] = b || null;
@@ -666,7 +679,7 @@ function tekenOrders() {
     b.addEventListener('click', () => lever(idx));
     el.appendChild(b); wrap.appendChild(el);
   });
-  tekenGebouwen();
+  tekenGebouwen(); tekenKar();
 }
 function haalVanVeld(t, lv, nodig, laatste = 24) { // eerst van het land waar je bent, dan van de rest
   [st.land, ...st.velden.keys()].forEach(l => { const v = st.velden[l];
@@ -685,6 +698,53 @@ function lever(idx) {
   lisa(`${BUREN[o.b].naam} is er blij mee! Tik op de munt om hem in je beurs te doen.`);
   tekenOrders(); bewaarNu();
 }
+
+/* ---------- de gouden kar: koopman Barend ruilt gouden waren voor edelstenen ---------- */
+const KAR_GOED = 30; // na een ruil komt hij terug na zoveel goede antwoorden
+const LETTER_T = Object.fromEntries(Object.entries(LETTER).map(([t, l]) => [l, t]));
+const heeftGoud = t => telOpVeld(t, KETENS[t].max) > 0;
+const karHier = () => st.introGezien && goedTotaal() >= st.kr.v;
+const karNog = () => Math.max(0, st.kr.v - goedTotaal());
+function leesKr(t) { const [v, w, d, n] = String(t || '').split('.'); return { v: +v || 0, w: [...(w || '')].filter(l => LETTER_T[l] && !'mj'.includes(l)).join(''), d: +d || 0, n: +n || 0 }; }
+/* drie wensen. Wat hij al wilde blijft staan; elke dag wisselt hij wel naar goud dat er al ligt, zodat je nooit vastzit. */
+function karWensen() {
+  const k = st.kr; let w = [...k.w].map(l => LETTER_T[l]);
+  if (!w.length || k.d !== dagNr()) {
+    const over = window.MV_TAALHULP.schud(gewildeSoorten().filter(t => !w.includes(t))), alles = [...w, ...over];
+    w = [...alles.filter(heeftGoud), ...alles.filter(t => !heeftGoud(t))].slice(0, 3); k.w = w.map(t => LETTER[t]).join(''); k.d = dagNr();
+  }
+  return w;
+}
+function tekenKar() {
+  const el = $('#kar'); if (!el) return; const hier = karHier(), kan = hier && karWensen().some(heeftGoud);
+  el.hidden = !st.introGezien; el.classList.toggle('roept', kan); el.classList.toggle('weg', !hier);
+  el.innerHTML = `<img src="assets/kar.webp" alt=""><span class="bh-tekst"><span class="plek-naam">De gouden kar</span><span class="geb-stand">${!hier ? `Komt terug na nog ${karNog()} goede ${karNog() === 1 ? 'antwoord' : 'antwoorden'}` : kan ? 'Jij hebt iets voor de koopman' : 'Koopman Barend zoekt goud'}</span></span>`;
+}
+function openKar() {
+  if (sessie) return; audio(); openOefen('De gouden kar'); $('#oefen-status').innerHTML = '';
+  if (!karHier()) { body.innerHTML = `<div class="gebouw-scherm"><img class="geb-foto" src="assets/kar.webp" alt=""><div class="geb-rechts"><p>Koopman Barend is op reis. Hij komt terug na nog <b>${karNog()}</b> goede ${karNog() === 1 ? 'antwoord' : 'antwoorden'}.</p><p>Maak intussen iets van goud. Daar geeft hij een edelsteen voor.</p></div></div>`; return; }
+  const w = karWensen(), gekozen = new Set(), naam = t => KETENS[t].namen[KETENS[t].max - 1];
+  body.innerHTML = `<div class="gebouw-scherm kar-scherm"><img class="geb-foto" src="assets/koopman.webp" alt="Koopman Barend"><div class="geb-rechts"><p>Goedendag. Ik zoek waren van goud. Geef je mij er één? Dan krijg jij een robijn. Voor meer goud geef ik een mooiere steen.</p>
+    <div class="kar-wensen">${w.map(t => `<button class="kar-wens" data-w="${t}" aria-pressed="false" ${heeftGoud(t) ? '' : 'disabled'}><img src="assets/${t}${KETENS[t].max}.webp" alt=""><b>${naam(t)}</b><span>${heeftGoud(t) ? 'Tik om te geven' : 'Nog niet op je land'}</span></button>`).join('')}</div>
+    <div class="kar-loon">${w.map((_, i) => `<div data-n="${i + 1}"><span>${i + 1} van goud</span><img src="assets/juweel${i + 1}.webp" alt=""><b>${KETENS.juweel.namen[i]}</b></div>`).join('')}</div>
+    <button class="knop knop-oranje" id="kar-ruil" disabled>Ruil</button><p class="klein" id="kar-tip">${w.some(heeftGoud) ? 'Wat je geeft, gaat mee met de kar. Je mag ook wachten.' : 'De kar blijft staan tot je iets van goud hebt. Je hoeft je niet te haasten.'}</p></div></div>`;
+  const ruil = $('#kar-ruil');
+  body.querySelectorAll('.kar-wens').forEach(b => b.addEventListener('click', () => {
+    const t = b.dataset.w; if (gekozen.has(t)) gekozen.delete(t); else gekozen.add(t);
+    const aan = gekozen.has(t), n = gekozen.size; b.classList.toggle('aan', aan); b.setAttribute('aria-pressed', aan); b.lastChild.textContent = aan ? 'Deze geef je' : 'Tik om te geven'; geluid.plop();
+    ruil.disabled = !n; ruil.textContent = n ? `Ruil voor een ${KETENS.juweel.namen[n - 1]}` : 'Ruil';
+    body.querySelectorAll('.kar-loon div').forEach(d => d.classList.toggle('aan', +d.dataset.n === n));
+  }));
+  ruil.addEventListener('click', () => {
+    const l = [...gekozen], n = l.length; if (!n || ruil.disabled || !karHier() || !l.every(heeftGoud)) return; ruil.disabled = true;
+    let plek = 24; l.forEach(t => { plek = haalVanVeld(t, KETENS[t].max, 1, plek); }); // hierdoor is er altijd een vak vrij
+    const d = { t: 'juweel', lv: n }; zetOpVeld(d, plek); const land = st.velden.findIndex(v => v.includes(d));
+    st.kr = { v: goedTotaal() + KAR_GOED, w: '', d: 0, n: st.kr.n + 1 }; bewaarNu(); geluid.kist();
+    sluitOefen(); if (land >= 0 && land !== st.land) gaNaarLand(land); const q = st.veld.indexOf(d); if (q >= 0) { tekenVak(q, true); wiebel(q); }
+    lisa(`Een ${KETENS.juweel.namen[n - 1]} van koopman Barend. ${volgende(d) ? 'Twee dezelfde edelstenen worden samen een mooiere.' : ''}`);
+  });
+}
+$('#kar').addEventListener('click', openKar);
 
 /* ---------- mist ---------- */
 function tekenMist() {
@@ -1508,12 +1568,12 @@ function openBoek() {
   const dicht = LANDEN.slice(st.velden.length).map(l => l.soort), ketens = Object.entries(KETENS).filter(([t]) => !dicht.includes(t));
   const totaal = ketens.reduce((a, [, k]) => a + k.max, 0);
   $('#oefen-status').innerHTML = `<span class="klein boek-teller">${st.boek.length / 2} van ${totaal}</span>`;
-  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', wortel: 'Op het wortelveld', koe: 'In de koeienwei', zon: 'In het zonnebloemenveld', schaap: 'In de schapenwei', mais: 'Op het maisveld', varken: 'In de varkenswei', appel: 'In de boomgaard' };
+  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', juweel: 'In de schatkamer', wortel: 'Op het wortelveld', koe: 'In de koeienwei', zon: 'In het zonnebloemenveld', schaap: 'In de schapenwei', mais: 'Op het maisveld', varken: 'In de varkenswei', appel: 'In de boomgaard' };
   body.innerHTML = `<div class="boek">${ketens.map(([t, k]) => `<section class="boek-rij"><h3>${titels[t] || t}</h3><div class="boek-items">${k.namen.map((n, i) => {
     const ok = st.boek.includes(LETTER[t] + (i + 1));
     return `<figure class="boek-item ${ok ? '' : 'onbekend'}"><img src="assets/${t}${i + 1}.webp" alt=""><figcaption>${ok ? n : '?'}</figcaption></figure>`;
   }).join('<span class="boek-pijl">›</span>')}</div></section>`).join('')}
-    <p class="klein">Sleep drie dezelfde dingen bij elkaar om iets nieuws te ontdekken.</p></div>`;
+    <p class="klein">Sleep drie dezelfde dingen bij elkaar om iets nieuws te ontdekken. Bij edelstenen zijn twee dezelfde genoeg.</p></div>`;
 }
 $('#btn-boek').addEventListener('click', openBoek);
 
@@ -2559,7 +2619,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.rv = MV_RIVIER.lees(s.rv); st.af = leesAf(s.af);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.rv = MV_RIVIER.lees(s.rv); st.kr = leesKr(s.kr); st.af = leesAf(s.af);
     st.gr = grUit(s, SID);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);

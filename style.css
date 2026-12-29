@@ -855,3 +855,11 @@ button.rv-tocht { box-shadow: 0 3px 0 #b9d3de; } button.rv-tocht:active { transf
 @media (max-width: 560px) { .rv-zin { font-size: 1.15rem; } .rv-uit { font-size: 1rem; } .rv-keuze .keuze-knop { font-size: 1.05rem; padding: 10px 6px; } .rv-meter { grid-template-columns: 1fr 1fr; gap: 8px 12px; } .rv-haal { grid-column: 1 / -1; } .rv-typ output { min-height: 44px; padding: 4px 12px; font-size: 1.3rem; } .rv-paneel .letter { height: 40px; } .rv-boek { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 500px) and (orientation: landscape) { .rv-vaart { grid-template-columns: minmax(0, 1fr) minmax(300px, 46%); grid-template-rows: none; } .rv-paneel { max-height: none; border-top: 0; border-left: 4px solid #4d2c14; } .rv-balk { min-height: 0; padding: 6px 12px; } .rv-paneel .letter { height: 34px; } .rv-zin { font-size: 1.12rem; } }
 @media (prefers-reduced-motion: reduce) { .rv-schim img, .rv-dobber.er, .rv-typ output::after { animation: none; } }
+
+/* ---------- de gouden kar ---------- */
+#kar[hidden] { display: none; } #kar > img { width: 84px; height: 84px; flex: none; } #kar.weg > img { filter: grayscale(.9); opacity: .55; }
+.kar-wensen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.kar-wens { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: #fff; border: 3px solid #e5cf9a; border-radius: 14px; color: var(--inkt); font: inherit; text-align: center; cursor: pointer; }
+.kar-wens img { width: 72px; height: 72px; object-fit: contain; } .kar-wens b { font-family: var(--kop); line-height: 1.15; } .kar-wens span { font-size: .85rem; color: var(--inkt-zacht); line-height: 1.2; }
+.kar-wens:disabled { cursor: default; background: #f6efdd; } .kar-wens:disabled img { opacity: .45; filter: grayscale(.5); } .kar-wens.aan { border-color: var(--groen-knop); background: #effae6; }
+.kar-loon { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .kar-loon div { flex: 1 1 90px; display: flex; flex-direction: column; align-items: center; padding: 4px; border: 2px solid transparent; border-radius: 12px; font-size: .9rem; } .kar-loon img { width: 40px; height: 40px; } .kar-loon b { font-family: var(--kop); } .kar-loon .aan { background: #ffefc4; border-color: var(--oranje); }
