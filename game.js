@@ -409,7 +409,7 @@ function standaardTip() {
   if (st.bh.beurt) return 'Je hebt een bouwbeurt voor de boomhut. Tik op de boomhut en bouw verder.';
   if (Math.random() < .35) { if (!vjVol() && scheppen() > 0) return 'Je hebt een schep voor de vijver. Wat zou er onder het zand liggen?'; if (kanVissen()) return 'Je hebt een worm. Ga je vissen in de vijver?'; }
   if (kanSchuur() && Math.random() < .6) return `Je hebt genoeg munten en steen voor ${SCHUUR.delen[st.sf.n].naam} van de oude schuur.`;
-  if (MV_DORP.kan(st.dp) && Math.random() < .7) return `Je hebt alles voor ${MV_DORP.stapNaam(st.dp)} van buurvrouw Fatma. Ga maar naar het dorp.`;
+  if (MV_DORP.kan(st.dp) && Math.random() < .7) return `Je hebt alles voor ${MV_DORP.stapNaam(st.dp)}. Ga maar naar het dorp.`;
   if (kanBouwen() && Math.random() < .5) return `Je kunt verder bouwen aan je boomhut. Je hebt genoeg voor ${BOOMHUT.delen[st.bh.n].naam}.`;
   if (kanKopen()) return `Je hebt genoeg gespaard voor ${lidwoord(LANDEN[st.velden.length].naam)}. Tik bovenaan op je munten.`;
   if (st.energie <= 0) return 'Je energie is op. Doe een klus of kies een plek op de boerderij om nieuwe energie te verdienen.';
@@ -682,7 +682,37 @@ function tekenOrders() {
     b.addEventListener('click', () => lever(idx));
     el.appendChild(b); wrap.appendChild(el);
   });
-  tekenGebouwen(); tekenKar();
+  tekenBijzonder(wrap); tekenGebouwen(); tekenKar();
+}
+/* Bijzondere bestelling: van een buur met een afgemaakt huis. Hij wil iets uit een gebouw (brood, kaas) of iets van goud, en betaalt beter. Staat als 'buur-waar' in st.dp.w. */
+const GOUD_LOON = 60;
+const zoekRecept = k => { for (let g = 0; g < GEBOUWEN.length; g++) { const n = GEBOUWEN[g].recepten.findIndex(x => x.k === k); if (n >= 0) return { g, n, rc: GEBOUWEN[g].recepten[n] }; } return null; };
+function bzLees(w) {
+  const [b, k] = String(w || '').split('-'), H = MV_DORP.HUIZEN[+b]; if (!H || !k || !MV_DORP.klaar(st.dp, +b)) return null;
+  const z = zoekRecept(k);
+  if (z) return { b: +b, k, z, naam: z.rc.naam, loon: z.rc.prijs * 2, img: k, klaar: st.geb[z.g].p === z.n && gebKlaar(st.geb[z.g]), tip: `Maak dit in ${lidwoord(GEBOUWEN[z.g].naam)}.` };
+  return gewildeSoorten().includes(k) ? { b: +b, k, naam: KETENS[k].namen[KETENS[k].max - 1], loon: GOUD_LOON, img: k + KETENS[k].max, klaar: heeftGoud(k), tip: 'Dit maak je door steeds drie dezelfde samen te voegen.' } : null;
+}
+function bzKeuzes() { // alleen wat hij echt kan maken
+  const l = [];
+  MV_DORP.HUIZEN.forEach((H, b) => { if (!MV_DORP.klaar(st.dp, b)) return;
+    H.wens.forEach(k => { const z = zoekRecept(k); if (st.geb[z.g].heel && (!z.rc.land || st.velden[z.rc.land])) l.push(`${b}-${k}`, `${b}-${k}`); });
+    gewildeSoorten().forEach(k => l.push(`${b}-${k}`)); });
+  return l;
+}
+function bzNieuw(oud = '') { const l = bzKeuzes(), [b, k] = oud.split('-'), a = l.filter(x => x !== oud && x.split('-')[1] !== k), c = a.filter(x => x[0] !== b); st.dp.w = l.length ? kies(c.length && Math.random() < .8 ? c : a.length ? a : l) : ''; }
+function tekenBijzonder(wrap) {
+  let o = bzLees(st.dp.w); if (!o) { bzNieuw(); o = bzLees(st.dp.w); } if (!o) return;
+  const H = MV_DORP.HUIZEN[o.b], el = document.createElement('div'); el.id = 'bz'; el.className = 'order bz' + (o.klaar ? ' klaar' : '');
+  el.innerHTML = `<div class="order-buur bz-kop"><img src="assets/${H.kop}.webp" alt=""></div><div class="order-mid"><div class="order-naam">${H.naam} bestelt iets bijzonders</div><div class="bz-waar"><div class="order-item${o.klaar ? ' heb' : ''}"><img src="assets/${o.img}.webp" alt=""><span>${o.klaar ? 1 : 0}/1</span></div><b>${o.naam[0].toUpperCase() + o.naam.slice(1)}</b></div><p class="klein">${o.klaar ? 'Je hebt het. Lever het maar.' : o.tip}</p></div>
+    <div class="bz-rechts"><div class="order-beloning"><img src="assets/munt1.webp" alt="munten">${o.loon}</div><button class="knop knop-groen knop-klein" data-lever ${o.klaar ? '' : 'disabled'}>Lever</button>${o.klaar ? '' : '<button class="knop knop-licht knop-klein" data-anders>Iets anders</button>'}</div>`;
+  el.querySelector('[data-lever]').addEventListener('click', () => {
+    const q = bzLees(st.dp.w); if (!q || !q.klaar) return;
+    if (q.z) { st.geb[q.z.g].p = -1; st.geb[q.z.g].v = 0; } else haalVanVeld(q.k, KETENS[q.k].max, 1);
+    st.munten += q.loon; bzNieuw(st.dp.w); tekenVoorraad(); geluid.munt(); bonk('#v-munten'); lisa(`${H.naam} is er heel blij mee. Je krijgt ${q.loon} munten.`); tekenOrders(); bewaarNu();
+  });
+  const an = el.querySelector('[data-anders]'); if (an) an.addEventListener('click', () => { bzNieuw(st.dp.w); geluid.plop(); tekenOrders(); bewaarNu(); });
+  wrap.prepend(el);
 }
 function haalVanVeld(t, lv, nodig, laatste = 24) { // eerst van het land waar je bent, dan van de rest
   [st.land, ...st.velden.keys()].forEach(l => { const v = st.velden[l];
@@ -709,10 +739,10 @@ const heeftGoud = t => telOpVeld(t, KETENS[t].max) > 0;
 const karHier = () => st.introGezien && goedTotaal() >= st.kr.v;
 const karNog = () => Math.max(0, st.kr.v - goedTotaal());
 function leesKr(t) { const [v, w, d, n] = String(t || '').split('.'); return { v: +v || 0, w: [...(w || '')].filter(l => LETTER_T[l] && !'mj'.includes(l)).join(''), d: +d || 0, n: +n || 0 }; }
-/* drie wensen. Wat hij al wilde blijft staan; elke dag wisselt hij wel naar goud dat er al ligt, zodat je nooit vastzit. */
+/* drie wensen. Wat hij al wilde blijft staan; hij wisselt wel naar goud dat er al ligt, zodat je nooit vastzit. */
 function karWensen() {
   const k = st.kr; let w = [...k.w].map(l => LETTER_T[l]);
-  if (!w.length || k.d !== dagNr()) {
+  if (!w.length || k.d !== dagNr() || (w.some(t => !heeftGoud(t)) && gewildeSoorten().some(t => heeftGoud(t) && !w.includes(t)))) { // nieuw goud wil hij meteen hebben
     const over = window.MV_TAALHULP.schud(gewildeSoorten().filter(t => !w.includes(t))), alles = [...w, ...over];
     w = [...alles.filter(heeftGoud), ...alles.filter(t => !heeftGoud(t))].slice(0, 3); k.w = w.map(t => LETTER[t]).join(''); k.d = dagNr();
   }
@@ -1669,13 +1699,13 @@ function tekenGebouwen() {
 }
 function openGebouw(i) {
   if (sessie) return;
-  const b = GEBOUWEN[i], g = st.geb[i], rc = b.recepten[g.p];
+  const b = GEBOUWEN[i], g = st.geb[i], rc = b.recepten[g.p], wens = bzLees(st.dp.w), wil = wens && wens.z && wens.z.g === i && wens.klaar ? wens : null;
   openOefen(b.naam); $('#oefen-status').innerHTML = '';
   const eis = (img, heb, nodig, tekst) => `<div class="land-eis ${heb >= nodig ? 'ok' : ''}"><img src="assets/${img}.webp" alt=""><div><span>${Math.min(heb, nodig)} van ${nodig} ${tekst}</span><div class="balk"><div class="balk-vul" style="width:${Math.min(100, heb / nodig * 100)}%"></div></div></div></div>`;
   let rechts;
   if (!g.heel) rechts = `<p>Dit gebouw is kapot door de mist. Met hout en steen maak je het weer heel.</p>${eis('hout', st.hout, b.hout, 'hout')}${eis('steen', st.steen, b.steen, 'steen')}
     <button class="knop knop-oranje" id="geb-maak" ${kanRepareren(i) ? '' : 'disabled'}>Repareer</button><p class="klein">Hout krijg je van boomstronken en steen van rotsen. Op nieuw land staan er genoeg.</p>`;
-  else if (rc && gebKlaar(g)) rechts = `<img class="geb-groot" src="assets/${rc.k}.webp" alt=""><p><b>${eersteHoofd(rc.naam)} klaar.</b></p><button class="knop knop-oranje" id="geb-verkoop">Verkoop voor ${rc.prijs} munten</button>`;
+  else if (rc && gebKlaar(g)) rechts = `<img class="geb-groot" src="assets/${rc.k}.webp" alt=""><p><b>${eersteHoofd(rc.naam)} klaar.</b></p><button class="knop knop-oranje" id="geb-verkoop">Verkoop voor ${wil ? wil.loon : rc.prijs} munten</button>${wil ? `<p class="klein">${MV_DORP.HUIZEN[wil.b].naam} heeft dit besteld en betaalt extra.</p>` : ''}`;
   else if (rc) rechts = `<img class="geb-groot" src="assets/${rc.k}.webp" alt=""><p>${eersteHoofd(rc.naam)} klaar na ${PRODUCT_GOED} goede antwoorden.</p>${eis('energie', PRODUCT_GOED - gebNog(g), PRODUCT_GOED, 'goede antwoorden')}<button class="knop knop-groen" id="geb-oefen">Naar de klussen</button>`;
   else rechts = `<div class="recepten">${b.recepten.map((x, n) => {
     const mist = receptMist(x);
@@ -1694,9 +1724,9 @@ function openGebouw(i) {
     openGebouw(i); $('.geb-foto').classList.add('geb-nieuw');
   });
   op('#geb-verkoop', () => {
-    if (!gebKlaar(g)) return;
-    st.munten += rc.prijs; g.p = -1; g.v = 0; tekenVoorraad(); bewaarNu(); geluid.munt(); bonk('#v-munten');
-    sluitOefen(); lisa(`Verkocht! Je krijgt ${rc.prijs} munten voor ${rc.een}. ${b.naam} is klaar voor iets nieuws.`);
+    if (!gebKlaar(g)) return; const loon = wil ? wil.loon : rc.prijs;
+    st.munten += loon; g.p = -1; g.v = 0; if (wil) { bzNieuw(st.dp.w); tekenOrders(); } tekenVoorraad(); bewaarNu(); geluid.munt(); bonk('#v-munten');
+    sluitOefen(); lisa(`Verkocht! Je krijgt ${loon} munten voor ${rc.een}. ${b.naam} is klaar voor iets nieuws.`);
   });
   op('#geb-oefen', () => { sluitOefen(); $('.klus-kaart').scrollIntoView({ block: 'center', behavior: 'smooth' }); });
   body.querySelectorAll('[data-rec]').forEach(x => x.addEventListener('click', () => {
@@ -1888,7 +1918,7 @@ $('#vijver').addEventListener('click', () => openVijver());
 /* ---------- de rivier (rivier.js): topografie en vissen ---------- */
 /* het dorp staat in dorp.js */
 MV_DORP.zet({ body, openOefen, geluid, eis: eisBalk, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), dp: () => st.dp, goed: () => goedTotaal(), dag: dagNr, bezig: () => !!sessie, voorraad: () => ({ munten: st.munten, hout: st.hout, steen: st.steen }),
-  munten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; }, betaal: (m, h, s) => { st.munten -= m; st.hout -= h; st.steen -= s; }, bewaar: () => { tekenVoorraad(); bewaarNu(); } });
+  munten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; }, betaal: (m, h, s) => { st.munten -= m; st.hout -= h; st.steen -= s; }, bewaar: () => { tekenVoorraad(); tekenOrders(); bewaarNu(); } });
 function tekenDorp() { const el = $('#dorp'), k = MV_DORP.kaartje(st.dp); el.classList.toggle('roept', k.roept); el.innerHTML = k.html; }
 $('#dorp').addEventListener('click', () => MV_DORP.open());
 function tekenRivier() { const el = $('#rivier'), wacht = missieEerst() > 0, k = MV_RIVIER.kaartje(st.rv, SID, wacht); el.classList.toggle('roept', k.roept && !wacht); el.innerHTML = k.html; }

@@ -890,3 +890,6 @@ button.dp-plek { cursor: pointer; }
 @media (max-width: 620px) { .dp-praat { grid-template-columns: 1fr; gap: 0; } .dp-praat > img { width: 110px; } .dp-tuin .dp-huis { max-width: 230px; } .dp-klein .dp-huis { max-width: 140px; } .dp-zeg { align-items: flex-start; flex-direction: column; } .dp-bord { padding: 0 6px; border-width: 1px; font-size: .75rem; } }
 @media (prefers-reduced-motion: reduce) { .dp-plek.mist::after, .dp-plek.roept .dp-huis, .dp-huis.nieuw { animation: none; } }
 .dp-koop { display: block; margin-top: 8px; }
+.bz { border-color: #d9a52c; background: #fff8df; } .bz-kop { overflow: hidden; background: #cfeafa; width: 46px; height: 46px; } .bz-kop img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.bz-waar { display: flex; align-items: center; gap: 10px; margin-top: 2px; } .bz-waar b { font-family: var(--kop); line-height: 1.15; } .bz .klein { margin: 4px 0 0; } .bz-rechts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.dp-plek:not(.mist) { z-index: 1; }
