@@ -624,6 +624,12 @@ const BUREN = [
   { naam: 'Opa Sjors', kleur: '#5b7fb5' }, { naam: 'Juf Noor', kleur: '#8a5bb5' }, { naam: 'Molenaar Jip', kleur: '#3f9a7a' },
 ];
 const gewildeSoorten = () => ['zaad', 'kip', ...LANDEN.slice(1, st.velden.length).map(l => l.soort)];
+/* De buren groeien mee: hoe nieuwer het land, hoe vaker ze erom vragen. Waar een andere buur al om vraagt, slaan ze liefst over. */
+function kiesBuurWaar(items) {
+  const al = [...st.orders.flatMap(o => o.items), ...items].map(x => x.t), alles = gewildeSoorten().map((t, i) => [t, i < 2 ? 1 : i]), vrij = alles.filter(([t]) => !al.includes(t)), l = vrij.length ? vrij : alles;
+  let s = Math.random() * l.reduce((a, [, w]) => a + w, 0); for (const [t, w] of l) if ((s -= w) < 0) return t;
+  return l[l.length - 1][0];
+}
 function nieuweOrder(eerst = null) {
   const bezet = st.orders.map(o => o.b);
   const vrij = BUREN.map((_, k) => k).filter(k => !bezet.includes(k));
@@ -633,7 +639,7 @@ function nieuweOrder(eerst = null) {
   const items = [];
   const aantal = Math.random() < .5 ? 1 : 2;
   for (let n = 0; n < aantal; n++) {
-    const t = n === 0 && eerst ? eerst : kies(gewildeSoorten());
+    const t = n === 0 && eerst ? eerst : kiesBuurWaar(items);
     const lv = 2 + Math.floor(Math.random() * (maxLv - 1));
     const zelf = items.find(x => x.t === t && x.lv === lv);
     if (zelf) zelf.n++; else items.push({ t, lv, n: 1 });

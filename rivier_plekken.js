@@ -1,4 +1,4 @@
-/* De rivier: alle plekken om te leren. Tijs begint bij de provincies, Finn oefent voor zijn toetsen (7 en 14 januari 2027) en daarna Europa.
+/* De rivier: alle plekken om te leren. Beiden beginnen bij de provincies. Finn heeft daarnaast zijn toetsen (7 en 14 januari 2027) en daarna Europa.
    Volgorde van de groepen en van de plekken erin NOOIT wijzigen of tussenvoegen: de voortgang staat op volgorde. Alleen achteraan aanvullen.
    Een plek: [naam, soort, waar, geheugensteun, andere schrijfwijzen]
    waar: 'xx' = vlak op de kaart, {l} = rivier, [lon, lat] = punt, {z: [lon, lat, straal]} = water, {m: [...]} = meer landen samen */
@@ -162,4 +162,6 @@ window.MV_PLEKKEN = {
       ['Kosovo', 'XK', 'Pristina', 21.17, 42.67, 'Het kleine land onder Servië.']]) },
   ],
 };
+// Finn begint ook bij Nederland. Die streken staan achteraan in de opslag, zodat zijn eerdere voortgang op zijn plek blijft; rivier.js zet ze vooraan in beeld.
+MV_PLEKKEN.finn.push(...MV_PLEKKEN.tijs.map(g => ({ ...g })));
 })();
