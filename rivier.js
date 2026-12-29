@@ -9,7 +9,7 @@ for (const s in GROEPEN) {
 /* leervolgorde: eerst Nederland, daarna de rest. Dit staat los van de opslagvolgorde. */
 const ORDE = Object.fromEntries(Object.entries(GROEPEN).map(([s, G]) => [s, G.filter(g => g.kaart === NL).concat(G.filter(g => g.kaart !== NL))]));
 Object.values(ORDE).forEach(l => l.forEach((g, i) => { g.nr = i; }));
-const VISBEURTEN = 3; // na elke hele tocht
+const VISMAX = 3, DREMPEL = .75; // een hele ronde met minstens 75% goed = 1 keer vissen, en hooguit 3 keer op een dag
 const VRAAG = { provincie: 'Welke provincie is dit?', hoofdstad: 'Welke hoofdstad is dit?', stad: 'Welke stad is dit?', land: 'Welk land is dit?', rivier: 'Welke rivier is dit?', zee: 'Welk water is dit?', gebied: 'Welk gebied is dit?', berg: 'Welk gebergte is dit?', eiland: 'Welk eiland is dit?', groep: 'Hoe heten deze landen samen?', top: 'Welke berg is dit?' };
 const WAT = { provincie: 'de provincie', hoofdstad: 'de hoofdstad', stad: 'de stad', land: 'het land', rivier: 'de rivier', zee: 'het water', gebied: 'het gebied', berg: 'het gebergte', eiland: 'het eiland', groep: '', top: 'de berg' };
 
@@ -29,29 +29,36 @@ function waterVan(p) {
 
 /* ---------- opslag: 2 tekens per plek, eerst hoe goed (0-5, '-' = nog niet gezien), dan de dag mod 36 ---------- */
 const getal = (x, m = 1e6) => Math.max(0, Math.min(m, parseInt(x, 10) || 0));
-const nieuw = () => ({ b: '', vis: VIS.map(() => [0, 0]), g: 0, keer: 0, dag: 0, k: 0, z: 0 });
-const tekst = r => (r.b || r.g || r.keer || r.vis.some(v => v && v[0]) ? [r.b, VIS.map((_, i) => { const v = r.vis[i] || [0, 0]; return v[0] ? v[0].toString(36) + '-' + v[1].toString(36) : ''; }).join('_'), r.g, r.keer, r.dag, r.k, r.z].join('.') : '');
+const nieuw = () => ({ b: '', vis: VIS.map(() => [0, 0]), g: 0, keer: 0, dag: 0, k: 0, z: 0, vd: 0, vn: 0, t: '' }); // vd, vn = hoe vaak hij op welke dag viste, t = tocht die nog open staat
+const tekst = r => (r.b || r.g || r.keer || r.t || r.vis.some(v => v && v[0]) ? [r.b, VIS.map((_, i) => { const v = r.vis[i] || [0, 0]; return v[0] ? v[0].toString(36) + '-' + v[1].toString(36) : ''; }).join('_'), r.g, r.keer, r.dag, r.k, r.z, r.vd || 0, r.vn || 0, r.t || ''].join('.') : '');
 function lees(t) {
   const r = nieuw(); if (!t || typeof t !== 'string') return r;
   const d = t.split('.'); if (/^([-0-5][0-9a-z])*$/.test(d[0])) r.b = d[0];
   (d[1] || '').split('_').forEach((x, i) => { if (x && VIS[i]) { const [a, c] = x.split('-').map(n => parseInt(n, 36) || 0); r.vis[i] = [a, c || 0]; } });
-  [r.g, r.keer, r.dag, r.k, r.z] = [2, 3, 4, 5, 6].map(i => getal(d[i])); return r;
+  [r.g, r.keer, r.dag, r.k, r.z, r.vd, r.vn] = [2, 3, 4, 5, 6, 7, 8].map(i => getal(d[i])); r.t = /^\w+-\d+-(\w\w)*-(\w\w)*$/.test(d[9] || '') ? d[9] : ''; return r;
 }
 const box = (r, i) => { const c = r.b[i * 2]; return !c || c === '-' ? -1 : +c; };
 const geleden = (r, i, dag) => (box(r, i) < 0 ? 36 : (dag % 36 - parseInt(r.b[i * 2 + 1], 36) + 36) % 36);
 function zet(r, i, b, dag) { let s = r.b; while (s.length < i * 2 + 2) s += '-0'; r.b = s.slice(0, i * 2) + b + (dag % 36).toString(36) + s.slice(i * 2 + 2); }
+const visOver = (r, dag) => Math.max(0, VISMAX - (r.vd === dag ? r.vn : 0));
+/* open tocht: naam-aantal-gemist-nog te doen, elke plek 2 tekens */
+const codes = l => l.map(p => p.i.toString(36).padStart(2, '0')).join('');
+const uitCodes = (sp, t) => (t.match(/../g) || []).map(c => PLEKKEN[sp][parseInt(c, 36)]).filter(Boolean);
+function openTocht(r, sp, l) { if (!r.t) return null; const [id, tot, mis, nog] = r.t.split('-'), t = l.find(x => x.id === id); return t ? { t, tot: +tot, mis: uitCodes(sp, mis), nog: uitCodes(sp, nog) } : null; }
 const deel = (r, l, n) => l.filter(p => box(r, p.i) >= n).length;
 const TOETS1 = Date.UTC(2027, 0, 7) / 864e5, TOETS2 = Date.UTC(2027, 0, 14) / 864e5;
 const kent = (r, g) => deel(r, g.lijst, 2) >= g.lijst.length * .8;
-const isOpen = (r, sp, g) => { if (sp === 'finn' && ['benelux', 'duits', 'frans', 'eu_west'].includes(g.k)) return true; const v = ORDE[sp][g.nr - 1]; return !v || kent(r, v) || deel(r, g.lijst, 0) > 0; };
+const isOpen = (r, sp, g) => { if (sp === 'finn' && ['benelux', 'duits', 'frans', 'eu_west', 'hoofd'].includes(g.k)) return true; const v = ORDE[sp][g.nr - 1]; return !v || kent(r, v) || deel(r, g.lijst, 0) > 0; };
 /* tochten waaruit hij kan kiezen; de eerste is het advies van vandaag */
 function tochten(r, sp, dag) {
   const G = ORDE[sp], open = G.filter(g => isOpen(r, sp, g)), nl = open.filter(g => g.kaart === NL && !kent(r, g))[0]; let l = open.map(g => ({ id: g.k, naam: g.naam, g: [g], img: g.img })), eerst = open[open.length - 1].k;
+  const pr = open.find(g => g.k === 'prov'), hs = open.find(g => g.k === 'hoofd');
+  if (pr && hs) l.splice(l.findIndex(x => x.id === 'hoofd') + 1, 0, { id: 'provhoofd', naam: 'Provincies en hoofdsteden', g: [pr, hs], img: 'forel' });
   if (sp === 'finn') {
     if (dag < TOETS1) { l = [{ id: 'toets1', naam: 'Benelux en Duitsland door elkaar', g: G.filter(g => g.k === 'benelux' || g.k === 'duits'), img: 'snoekbaars', bij: 'Je toets is op donderdag 7 januari' }, ...l]; eerst = 'toets1'; }
     else if (dag < TOETS2) { eerst = 'frans'; l.find(x => x.id === 'frans').bij = 'Je toets is op donderdag 14 januari'; }
     if (nl) eerst = nl.k; // Nederland gaat voor; de toetstocht staat er direct onder
-  } else if (open.length > 1) l.push({ id: 'mix', naam: 'Alles door elkaar', g: open, img: 'zalm' });
+  } else if (open.length > 2) l.push({ id: 'mix', naam: 'Alles door elkaar', g: open, img: 'zalm' });
   l.unshift(...l.splice(l.findIndex(x => x.id === eerst), 1)); l[0].advies = true;
   const t = l.findIndex((x, i) => i && x.bij); if (t > 1) l.splice(1, 0, ...l.splice(t, 1));
   return { l, dicht: G.filter(g => !open.includes(g)) };
@@ -110,7 +117,6 @@ function raak(p, x, y, e) { // [goed, wat hij aantikte]
 
 /* ---------- toestand van de tocht ---------- */
 let C = null, T = null, W = 0, F = null; // T = tocht, F = het vissen, W telt schermen, zodat oude wachttijden niets meer doen
-const LENGTE = 8;
 const $ = s => C.body.querySelector(s), alle = s => C.body.querySelectorAll(s), kies = l => l[Math.floor(Math.random() * l.length)];
 const schud = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const na = (ms, f) => { const w = W; setTimeout(() => { if (w === W && C.open()) f(); }, ms); };
@@ -125,40 +131,38 @@ const koppelVoor = t => { const b = $('[data-voor]'); if (b) b.addEventListener(
 function haven() {
   W++; T = null; const r = C.rv(), { l, dicht } = tochten(r, C.speler(), C.dag()), n = r.vis.filter(v => v && v[0]).length;
   C.startSessie(); C.openOefen('De rivier'); C.body.closest('.oefen-doos').classList.add('ts-vol');
-  const intro = 'Vaar met je bootje over de kaart. Na elke hele tocht mag je drie keer vissen.';
-  const kaart = (t, i) => `<button class="rv-tocht ${t.advies ? 'advies' : ''}" data-t="${i}"><img src="assets/${t.advies ? 'rv_boot' : 'vis_' + t.img}.webp" alt=""><span><b>${t.naam}</b><i>${t.bij || t.advies ? t.bij || 'Hier kun je vandaag het beste varen' : `${t.g.reduce((s, g) => s + g.lijst.length, 0)} plekken`}</i></span></button>`;
+  const over = visOver(r, C.dag()), op = openTocht(r, C.speler(), l);
+  const intro = 'In een tocht vaar je langs alle plekken van de kaart. Heb je er genoeg in één keer goed, dan mag je vissen. ' + (over ? `Vandaag kan dat nog ${over} keer.` : 'Vandaag heb je al drie keer gevist. Varen mag altijd.');
+  const kaart = (t, i) => `<button class="rv-tocht ${t.advies && !op ? 'advies' : ''}" data-t="${i}"><img src="assets/${t.advies ? 'rv_boot' : 'vis_' + t.img}.webp" alt=""><span><b>${t.naam}</b><i>${[t.bij || (t.advies ? 'Hier kun je vandaag het beste varen' : ''), `${t.g.reduce((s, g) => s + g.lijst.length, 0)} plekken`].filter(Boolean).join(', ')}</i></span></button>`;
   const vak = v => { const [a, cm] = r.vis[v.i] || [0, 0]; return `<div class="${a ? '' : 'dicht'} ${v.reus ? 'reus' : ''}"><img src="assets/vis_${v.k}.webp" alt=""><b>${a ? hoofd(v.k) : '?'}</b><span>${a ? `${a} keer, grootste ${cm} cm` : v.reus ? 'Een zeldzame reus' : 'Nog niet gevangen'}</span>${a ? `<small>${v.feit}</small>` : ''}</div>`; };
   C.body.innerHTML = `<div class="rv rv-haven"><div class="rv-kolom"><p class="rv-intro">${voorKnop()}${intro}</p><h3>Waar vaar je heen?</h3>
-    <div class="rv-tochten">${l.map(kaart).join('')}${dicht.map(g => `<div class="rv-tocht dicht"><img src="assets/vis_${g.img}.webp" alt=""><span><b>${g.naam}</b><i>Gaat later open</i></span></div>`).join('')}</div>
+    <div class="rv-tochten">${op ? `<button class="rv-tocht advies" data-verder><img src="assets/rv_boot.webp" alt=""><span><b>Vaar verder: ${op.t.naam}</b><i>${op.nog.length ? `Nog ${op.nog.length} van de ${op.tot} plekken` : 'Alle plekken gehad, bekijk je uitslag'}</i></span></button>` : ''}${l.map(kaart).join('')}${dicht.map(g => `<div class="rv-tocht dicht"><img src="assets/vis_${g.img}.webp" alt=""><span><b>${g.naam}</b><i>Gaat later open</i></span></div>`).join('')}</div>
     <h3>Vissenboek van de rivier: ${n} van ${VIS.length}</h3><div class="rv-boek">${VIS.map(vak).join('')}</div></div></div>`;
   C.body.scrollTop = 0; koppelVoor(`${intro} Waar vaar je heen? ${l[0].naam}. ${l[0].bij || 'Dat is vandaag de beste tocht'}.`);
   alle('[data-t]').forEach(b => b.addEventListener('click', () => start(l[+b.dataset.t])));
+  if (op) $('[data-verder]').addEventListener('click', () => start(op.t, op));
 }
 // Finn kent Nederland en zijn toetskaarten al een beetje: daar krijgt hij meteen de vraag, en in één keer goed telt dubbel
 const vlot = (sp, g) => sp === 'finn' && (g.kaart === NL || ['benelux', 'duits', 'frans'].includes(g.k));
-function start(t) {
-  const r = C.rv(), sp = C.speler(), dag = C.dag(), al = t.g.flatMap(g => g.lijst), eersteG = t.g[0].nr, toetsstof = vlot(sp, t.g[0]);
-  const onbekend = al.filter(p => box(r, p.i) < 0), bekend = al.filter(p => box(r, p.i) >= 0);
-  // eerdere streken komen af en toe terug, zodat ze niet wegzakken (niet vlak voor een toets)
-  const oud = sp === 'finn' && dag < TOETS2 ? [] : ORDE[sp].filter(g => !t.g.includes(g) && g.nr < eersteG).flatMap(g => g.lijst).filter(p => box(r, p.i) >= 0);
-  const gewicht = p => { const d = geleden(r, p.i, dag), b = box(r, p.i); return (6 - b) ** 1.6 * (1 + Math.min(8, d) * .45) * (d === 0 && b > 1 ? .35 : 1); };
-  const trek = (l, n) => { l = l.slice(); const o = []; while (o.length < n && l.length) { let s = Math.random() * l.reduce((a, p) => a + gewicht(p), 0), i = 0; while (i < l.length - 1 && (s -= gewicht(l[i])) > 0) i++; o.push(...l.splice(i, 1)); } return o; };
-  const nO = Math.min(oud.length, 2); let nN = Math.min(onbekend.length, toetsstof ? 4 : 3);
-  if (bekend.length + nO < LENGTE - nN) nN = Math.min(onbekend.length, toetsstof ? LENGTE - bekend.length - nO : 4);
-  const nieuwe = schud(onbekend).slice(0, nN), her = trek(bekend, LENGTE - nN - nO).concat(trek(oud, nO));
+function start(t, op) { // een ronde is de hele kaart: elke plek precies één keer, steeds in een andere volgorde
+  const r = C.rv(), sp = C.speler(), dag = C.dag(), al = op ? op.nog : t.g.flatMap(g => g.lijst);
+  const nieuwe = schud(al.filter(p => box(r, p.i) < 0)), her = al.filter(p => box(r, p.i) >= 0);
   // Finn kent zijn toetskaarten al uit zijn eigen spel; bij andere nieuwe plekken eerst kennismaken, dan iets anders, dan pas de vraag
-  const A = nieuwe.map(p => (toetsstof ? [{ p }] : [{ p, intro: true }, { p }])), B = schud(her).map(p => [{ p }]), wacht = [], rij = [];
+  const A = nieuwe.map(p => (vlot(sp, p.g) ? [{ p }] : [{ p, intro: true }, { p }])), B = schud(her).map(p => [{ p }]), wacht = [], rij = [];
   while (A.length || B.length || wacht.length) {
     if (wacht.length && (wacht[0].na <= 0 || (!A.length && !B.length))) { rij.push(wacht.shift().s); wacht.forEach(w => w.na--); continue; }
     const s = A.length && (!B.length || Math.random() < A.length / (A.length + B.length)) ? A.shift() : B.shift(); rij.push(s[0]); wacht.forEach(w => w.na--); if (s[1]) wacht.push({ s: s[1], na: 1 });
   }
-  // nog weinig bekende plekken: de nieuwe komen nog een keer langs
-  if (nieuwe.length > 1) { let q = []; while (rij.filter(s => !s.intro).length < LENGTE) { if (!q.length) { q = schud(nieuwe); if (q[0] === rij[rij.length - 1].p) q.push(q.shift()); } rij.push({ p: q.shift() }); } }
-  T = { t, rij, nr: -1, klaar: 0, goed: 0, vis: [], fout: [], pos: null, dag, sp }; volgende();
+  T = { t, rij, nr: -1, klaar: 0, tot: op ? op.tot : al.length, mis: op ? op.mis : [], nog: al.slice(), vis: null, pos: null, dag, sp }; r.t = opslagTocht(); C.bewaar(); volgende();
 }
 
+const opslagTocht = () => [T.t.id, T.tot, codes(T.mis), codes(T.nog)].join('-');
+const aantalGoed = () => T.tot - T.mis.length - T.nog.length, nodig = () => Math.ceil(T.tot * DREMPEL);
+function geteld(s, inEen) { if (s.her || !T.nog.includes(s.p)) return; T.nog = T.nog.filter(p => p !== s.p); if (!inEen) T.mis.push(s.p); C.rv().t = opslagTocht(); }
+function rondAf() { const r = C.rv(); if (!r.t) return; r.t = ''; r.keer++; r.dag = T.dag; } // de tocht is helemaal klaar
+
 /* ---------- één stop ---------- */
-function volgende() { W++; T.nr++; T.fase = 'vraag'; if (T.nr >= T.rij.length) return visBeurt(); stop(); }
+function volgende() { W++; T.nr++; T.fase = 'vraag'; if (T.nr >= T.rij.length) return uitslag(); stop(); }
 function vormVoor(s) {
   const b = box(C.rv(), s.p.i), x = Math.random();
   if (s.intro) return 'intro'; if (s.p.soort === 'groep') return 'kies';
@@ -190,9 +194,10 @@ function label(p) {
   const kd = kader(p.g), e = eenheid(kd), [x, y] = plaats(p), b = p.n.length * 10.5 * e, X = Math.max(kd[0] + b, Math.min(kd[0] + kd[2] - b, x)), onder = y + 60 * e < kd[1] + kd[3];
   $('.rv-label').innerHTML = `<text x="${X}" y="${onder ? y + 52 * e : y - 100 * e}" font-size="${34 * e}">${p.n}</text>`;
 }
+const zee = g => (g.kaart === NL ? NL : g.k);
 function zetBoot(p) { const b = $('.rv-boot'); if (b) b.setAttribute('transform', `translate(${p[0]} ${p[1]})`); }
 function vaar(p, klaar) {
-  const g = p.g, kd = kader(g), n = plaats(p), v = T.pos && T.pos.kaart === g.k ? T.pos.p : null; T.pos = { kaart: g.k, p: n };
+  const g = p.g, kd = kader(g), n = plaats(p), v = T.pos && T.pos.kaart === zee(g) ? T.pos.p : null; T.pos = { kaart: zee(g), p: n };
   if (!v || Math.hypot(v[0] - n[0], v[1] - n[1]) < 5) { zetBoot(n); return na(200, klaar); }
   const sp = $('.rv-spoor'), mx = (v[0] + n[0]) / 2 + (n[1] - v[1]) * .18, my = (v[1] + n[1]) / 2 - (n[0] - v[0]) * .18; sp.setAttribute('d', `M${v[0]} ${v[1]}Q${mx} ${my} ${n[0]} ${n[1]}`);
   if (rustig()) { zetBoot(n); return na(200, klaar); }
@@ -201,7 +206,7 @@ function vaar(p, klaar) {
   requestAnimationFrame(lus);
 }
 const vragen = () => T.rij.filter(s => !s.intro);
-const stand = () => `<div class="rv-stand" role="img" aria-label="Vraag ${Math.min(T.klaar + 1, vragen().length)} van ${vragen().length}">${vragen().map((s, i) => `<i class="${i < T.klaar ? (s.goed ? 'goed' : 'gehad') : i === T.klaar ? 'nu' : ''}"></i>`).join('')}</div>`;
+const stand = () => `<div class="rv-stand ${vragen().length > 22 ? 'veel' : ''}" role="img" aria-label="Vraag ${Math.min(T.klaar + 1, vragen().length)} van ${vragen().length}">${vragen().map((s, i) => `<i class="${i < T.klaar ? (s.goed ? 'goed' : 'gehad') : i === T.klaar ? 'nu' : ''}"></i>`).join('')}</div>`;
 function keuzes(p) {
   const anders = f => schud([...new Set(p.g.lijst.filter(f).map(q => q.n))].filter(n => n !== p.n)), zelfde = anders(q => q.soort === p.soort), rest = anders(q => q.soort !== p.soort).filter(n => !zelfde.includes(n));
   return schud([p.n, ...zelfde.concat(rest).slice(0, 3)]);
@@ -214,7 +219,7 @@ function stop() {
   C.body.innerHTML = `<div class="rv rv-vaart ${s.vorm}"><div class="rv-kaart">${kaartSvg(p, s.vorm)}</div><div class="rv-paneel">${stand()}<div class="rv-vraag">${voorKnop()}<p class="rv-zin">${vraag}</p>${uit ? `<p class="rv-uit">${uit}</p>` : ''}</div>
     <p class="terugkoppeling" aria-live="polite"></p><div class="rv-onder">${onder}</div>${s.vorm === 'intro' ? '' : '<div class="rv-hulp"><button class="knop knop-klein knop-licht" data-hint>Geef een hint</button><button class="knop knop-klein knop-licht" data-weetniet>Ik weet het niet</button></div>'}</div></div>`;
   koppelVoor((vraag + ' ' + uit).replace(/<[^>]+>/g, ''));
-  if (T.pos && T.pos.kaart === p.g.k) zetBoot(T.pos.p); else { const kd = kader(p.g); T.pos = { kaart: p.g.k, p: [kd[0] + kd[2] * .1, kd[1] + kd[3] * .2] }; zetBoot(T.pos.p); }
+  if (T.pos && T.pos.kaart === zee(p.g)) zetBoot(T.pos.p); else { const kd = kader(p.g); T.pos = { kaart: zee(p.g), p: [kd[0] + kd[2] * .1, kd[1] + kd[3] * .2] }; zetBoot(T.pos.p); }
   if (s.vorm === 'intro') { doel(p); label(p); } else if (s.vorm !== 'wijs') { doel(p); vaar(p, () => {}); }
   $('.rv-svg').addEventListener('click', tik);
   if (s.vorm !== 'intro') { $('[data-hint]').addEventListener('click', hint); $('[data-weetniet]').addEventListener('click', () => { if (T.fase === 'vraag') fout('', true); }); }
@@ -255,36 +260,36 @@ function goed(bijna) {
   const s = T.rij[T.nr], p = s.p, r = C.rv(), b = box(r, p.i), eerste = !s.poging && !s.hulp; T.fase = 'klaar'; clearTimeout(T.klok);
   const zelfdeDag = geleden(r, p.i, T.dag) === 0 && b >= 2; // op één dag groeit een plek niet door tot 'kent hij goed'
   zet(r, p.i, eerste && !zelfdeDag ? (b < 0 && T.sp === 'finn' && p.g.kaart === NL ? 2 : Math.min(5, Math.max(0, b) + 1)) : Math.max(1, b), T.dag);
-  if (eerste) { r.g++; T.goed++; s.goed = true; } r.dag = T.dag; T.klaar++; C.geluid.goed(); C.energie(1);
+  geteld(s, eerste); if (eerste) { r.g++; s.goed = true; } r.dag = T.dag; T.klaar++; C.geluid.goed(); C.energie(1);
   doel(p, 'ok'); label(p); zeg(bijna ? `Goed. Je schrijft het zo: <b>${p.n}</b>.` : `Goed, dit is <b>${p.n}</b>.`, 'goed');
   const door = () => verderKnop(doorTekst(), volgende); if (s.vorm === 'wijs') vaar(p, door); else door();
 }
 function fout(t, geef) {
   const s = T.rij[T.nr], p = s.p, r = C.rv(); s.poging++; C.geluid.bijna();
   if (s.poging < 2 && !geef) return zeg(`${t} ${s.vorm === 'wijs' ? p.hint : 'Probeer het nog een keer.'}`, 'bijna');
-  T.fase = 'klaar'; clearTimeout(T.klok); zet(r, p.i, Math.max(0, box(r, p.i) - 2), T.dag); r.dag = T.dag; T.klaar++; if (!T.fout.includes(p)) T.fout.push(p);
+  T.fase = 'klaar'; clearTimeout(T.klok); zet(r, p.i, Math.max(0, box(r, p.i) - 2), T.dag); r.dag = T.dag; T.klaar++; geteld(s, false);
   // dezelfde plek komt twee stops later nog eens langs, in een makkelijkere vorm
   if (!s.her) T.rij.splice(Math.min(T.rij.length, T.nr + 3), 0, { p, her: true, vorm: s.vorm === 'typ' || p.soort === 'groep' ? 'kies' : 'wijs' });
   C.bewaar(); alle('.rv-keuze .keuze-knop').forEach(b => { b.disabled = true; });
   doel(p, 'ok'); label(p); zeg(`${t} Hier ligt <b>${p.n}</b>. ${p.hint}`, 'uitleg'); const door = () => verderKnop(doorTekst(), volgende); if (s.vorm === 'wijs') vaar(p, door); else door();
 }
-const doorTekst = () => (T.nr >= T.rij.length - 1 ? 'Ga drie keer vissen' : 'Vaar verder');
+const doorTekst = () => (T.nr >= T.rij.length - 1 ? 'Bekijk je uitslag' : 'Vaar verder');
 
 /* ---------- vissen ---------- */
 const wzin = t => { $('.rv-balk .rv-zin').innerHTML = t; };
-/* na de hele tocht: drie keer vissen, in het water waar hij langs is gevaren */
-function visBeurt() {
-  if (T.vis.length >= VISBEURTEN) return einde();
-  if (!T.stek) { const v = vragen(), g = v.filter(s => s.goed); T.stek = schud([...new Set((g.length ? g : v).map(s => s.p))]); }
-  vissen(T.stek[T.vis.length % T.stek.length]);
+/* na de hele ronde: hoeveel had hij in één keer goed? Vanaf 75% mag hij één keer vissen. */
+function uitslag() {
+  const over = visOver(C.rv(), T.dag), g = aantalGoed(), mag = g >= nodig() && over > 0; if (!mag) rondAf();
+  einde(g >= nodig() ? (over ? 'Dat is genoeg, dus je mag vissen.' : 'Knap gevaren. Je hebt vandaag al drie keer gevist, morgen bijten ze weer.') : `Vanaf ${nodig()} goed mag je vissen. Vaar nog een tocht, dan ken je er vast meer.`, mag);
 }
+function gaVissen() { const l = T.t.g.flatMap(g => g.lijst), g = l.filter(p => !T.mis.includes(p)); vissen(kies(g.length ? g : l)); }
 function vissen(p) {
   W++; T.fase = 'vis'; const r = C.rv(), l = waterVan(p).map(k => V[k]), gewoon = l.filter(v => !v.reus), reus = l.filter(v => v.reus);
   const maak = v => ({ v, cm: Math.round(v.min + (v.max - v.min) * Math.random() ** 1.35) }), keus = schud(gewoon).concat(schud(gewoon)).slice(0, 3).map(maak);
   if (reus.length && (Math.random() < .1 + r.z * .012 || r.z >= 14)) keus.push(maak(kies(reus)));
   F = { stap: 'kies', keus: schud(keus), houd: false };
   C.body.innerHTML = `<div class="rv rv-water"><div class="rv-tafereel">${F.keus.map((k, i) => `<button class="rv-schim" data-s="${i}" aria-label="Een ${k.v.reus ? 'heel grote' : k.cm > 50 ? 'grote' : 'kleine'} schaduw" style="--b:${k.v.reus ? 27 : r2(8 + k.cm * .12)}%;--x:${[6, 36, 60, 20][i]}%;--y:${[52, 68, 48, 82][i]}%;--d:${-i * 1.7}s"><img src="assets/vis_${k.v.k}.webp" alt=""></button>`).join('')}<div class="rv-lijn"></div><div class="rv-dobber"></div><img class="rv-hengel" src="assets/rv_hengel.webp" alt=""></div>
-    <div class="rv-balk"><p class="rv-zin" aria-live="polite">Vis ${T.vis.length + 1} van ${VISBEURTEN}. Tik op een schaduw in het water.</p><div class="rv-meter" hidden><div>Vis<span class="rv-m vis"><i></i></span></div><div>Lijn<span class="rv-m lijn"><i></i></span></div><button class="knop knop-oranje rv-haal">Houd vast</button></div></div></div>`;
+    <div class="rv-balk"><p class="rv-zin" aria-live="polite">Tik op een schaduw in het water.</p><div class="rv-meter" hidden><div>Vis<span class="rv-m vis"><i></i></span></div><div>Lijn<span class="rv-m lijn"><i></i></span></div><button class="knop knop-oranje rv-haal">Houd vast</button></div></div></div>`;
   alle('.rv-schim').forEach(b => b.addEventListener('click', () => gooi(b)));
 }
 function gooi(b) {
@@ -315,18 +320,20 @@ function haal(b) {
 }
 function vangst() {
   W++; F.stap = 'klaar'; const { v, cm } = F.vis, r = C.rv(), [a, oud] = r.vis[v.i] || [0, 0], eerste = !a, m = 1 + (cm > 45 ? 1 : 0) + (eerste ? 2 : 0) + (v.reus ? 5 : 0);
-  r.vis[v.i] = [Math.min(9999, a + 1), Math.max(oud, cm)]; r.z = v.reus ? 0 : Math.min(99, r.z + 1); T.vis.push({ v, cm }); C.geluid.samen(); C.munten(m);
+  r.vis[v.i] = [Math.min(9999, a + 1), Math.max(oud, cm)]; r.z = v.reus ? 0 : Math.min(99, r.z + 1); T.vis = { v, cm }; if (r.vd !== T.dag) { r.vd = T.dag; r.vn = 0; } r.vn++; rondAf(); C.geluid.samen(); C.munten(m);
   const kop = v.reus ? 'Een reuzenvis' : eerste ? 'Nieuw in je vissenboek' : cm > oud ? 'Je grootste tot nu toe' : '';
-  $('.rv-water').insertAdjacentHTML('beforeend', `<div class="rv-dek"><div class="rv-vangst ${v.reus ? 'reus' : ''}">${kop ? `<p class="rv-kop">${kop}</p>` : ''}<img src="assets/vis_${v.k}.webp" alt=""><b>Een ${v.k} van ${cm} cm</b><p>${v.feit}</p><p>Je krijgt ${m} ${m === 1 ? 'munt' : 'munten'}.</p><button class="knop knop-groen">${T.vis.length >= VISBEURTEN ? 'Zet hem terug en vaar naar de haven' : 'Zet hem terug en vis verder'}</button></div></div>`);
-  const kn = $('.rv-vangst .knop'); setTimeout(() => { if (kn.isConnected) kn.focus({ preventScroll: true }); }, 500); kn.addEventListener('click', () => { W++; visBeurt(); });
+  $('.rv-water').insertAdjacentHTML('beforeend', `<div class="rv-dek"><div class="rv-vangst ${v.reus ? 'reus' : ''}">${kop ? `<p class="rv-kop">${kop}</p>` : ''}<img src="assets/vis_${v.k}.webp" alt=""><b>Een ${v.k} van ${cm} cm</b><p>${v.feit}</p><p>Je krijgt ${m} ${m === 1 ? 'munt' : 'munten'}.</p><button class="knop knop-groen">Zet hem terug en vaar naar de haven</button></div></div>`);
+  const kn = $('.rv-vangst .knop'); setTimeout(() => { if (kn.isConnected) kn.focus({ preventScroll: true }); }, 500); kn.addEventListener('click', () => { W++; const o = visOver(C.rv(), T.dag); einde(o ? `Na een goede tocht mag je vandaag nog ${o} keer vissen.` : 'Dit was je derde keer vissen vandaag. Varen mag altijd.', false); });
 }
-function einde() {
-  T.fase = 'einde'; const r = C.rv(); r.keer++; r.dag = T.dag; C.bewaar(); const t = T.t, g = T.vis.slice().sort((a, b) => b.cm - a.cm)[0], lastig = [...new Set(T.fout.map(p => p.n))], n = T.vis.length;
-  const zin = n ? `Je ving ${n} ${n === 1 ? 'vis' : 'vissen'}. De grootste was een ${g.v.k} van ${g.cm} cm.` : 'De vissen zwommen nog weg. Een volgende keer bijten ze vast.';
+const metSoort = p => p.n + (T.t.g.some(g => g.lijst.some(q => q !== p && q.n === p.n)) ? ` (${p.soort === 'hoofdstad' ? 'stad' : p.soort})` : '');
+function einde(rest, mag) {
+  W++; T.fase = 'einde'; C.bewaar(); const t = T.t, x = T.vis;
+  const zin = `Je had <b>${aantalGoed()} van de ${T.tot}</b> plekken in één keer goed. ${x ? `En je ving een ${x.v.k} van ${x.cm} cm. ` : ''}${rest}`;
   C.body.innerHTML = `<div class="rv rv-haven"><div class="rv-kolom rv-einde"><h3>Je bent terug in de haven</h3>${voorKnop()}<p class="rv-zin">${zin}</p>
-    <div class="rv-emmer">${T.vis.map(x => `<img src="assets/vis_${x.v.k}.webp" alt="${x.v.k}" style="width:${x.v.reus ? 170 : Math.round(70 + x.cm * .5)}px">`).join('')}</div>${lastig.length ? `<p class="rv-uit">Hier vaar je binnenkort nog eens langs: <b>${lastig.join(', ')}</b>.</p>` : ''}
-    <div class="rv-knoppen"><button class="knop knop-oranje" data-nog>Nog een tocht</button><button class="knop knop-licht" data-haven>Kies een ander water</button><button class="knop knop-licht" data-uit>Terug naar de boerderij</button></div></div></div>`;
-  koppelVoor(zin); $('[data-haven]').addEventListener('click', haven); $('[data-uit]').addEventListener('click', () => C.sluit());
+    ${x ? `<div class="rv-emmer"><img src="assets/vis_${x.v.k}.webp" alt="${x.v.k}" style="width:${x.v.reus ? 170 : Math.round(70 + x.cm * .5)}px"></div>` : ''}${T.mis.length ? `<p class="rv-uit">Kijk hier nog eens naar: <b>${T.mis.map(metSoort).join(', ')}</b>.</p>` : ''}
+    <div class="rv-knoppen">${mag ? '<button class="knop knop-oranje" data-vis>Ga vissen</button>' : '<button class="knop knop-oranje" data-nog>Nog een tocht</button><button class="knop knop-licht" data-haven>Kies een ander water</button><button class="knop knop-licht" data-uit>Terug naar de boerderij</button>'}</div></div></div>`;
+  C.body.scrollTop = 0; koppelVoor(zin.replace(/<[^>]+>/g, '')); if (mag) { $('[data-vis]').addEventListener('click', gaVissen); return; }
+  $('[data-haven]').addEventListener('click', haven); $('[data-uit]').addEventListener('click', () => C.sluit());
   $('[data-nog]').addEventListener('click', () => { const l = tochten(C.rv(), C.speler(), C.dag()).l; start(l.find(x => x.id === t.id) || l[0]); });
 }
 ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, () => { if (F && F.uit) F.uit(); }));
@@ -344,7 +351,7 @@ function kaartje(r, sp, wacht) {
   return { roept: !r.keer, html: `<span class="rv-plaat" aria-hidden="true"><img src="assets/rv_boot.webp" alt=""></span><span class="bh-tekst"><span class="plek-naam">De rivier</span><span class="geb-stand">${wacht ? 'Open na je dagmissie' : n ? `${n} van ${VIS.length} riviervissen gevangen` : 'Vaar over de kaart en vang vis'}</span></span>` };
 }
 function ouderTekst(t, sp, naam, datum) {
-  const r = lees(t), uit = `<p class="klein">Een tocht heeft ongeveer acht vragen: een plek aanwijzen op de kaart, kiezen uit vier namen of de naam typen. Na elke hele tocht mag hij drie keer vissen. Wat nog niet goed gaat, komt vaker terug en de volgorde wisselt steeds. Topografie telt niet mee voor de Cito-niveaus. ${sp === 'finn' ? 'Hij begint bij de provincies en gaat stap voor stap door Nederland. Direct daaronder staat de tocht voor zijn toets: tot en met 6 januari Benelux en Duitsland, daarna tot en met 13 januari Frankrijk. Kent hij Nederland, dan raadt het spel die tochten als eerste aan.' : 'Een volgend onderdeel gaat open als hij ongeveer vier van de vijf plekken van het vorige onderdeel een beetje kent.'}</p>`;
+  const r = lees(t), uit = `<p class="klein">Een tocht is een hele kaart: elke plek komt één keer langs, in een steeds andere volgorde. Hij wijst de plek aan, kiest uit vier namen of typt de naam. Heeft hij minstens 75% in één keer goed zonder hint, dan mag hij één keer vissen, met een maximum van drie keer per dag. Wat fout gaat, komt in dezelfde tocht nog een keer terug, maar telt dan niet mee. Stopt hij halverwege, dan kan hij later verder varen. Topografie telt niet mee voor de Cito-niveaus. ${sp === 'finn' ? 'Hij begint bij de provincies en gaat stap voor stap door Nederland. Direct daaronder staat de tocht voor zijn toets: tot en met 6 januari Benelux en Duitsland, daarna tot en met 13 januari Frankrijk. Kent hij Nederland, dan raadt het spel die tochten als eerste aan.' : 'Een volgend onderdeel gaat open als hij ongeveer vier van de vijf plekken van het vorige onderdeel een beetje kent.'}</p>`;
   const regels = ORDE[sp].filter(g => deel(r, g.lijst, 0)).map(g => {
     const zwak = g.lijst.filter(p => [0, 1].includes(box(r, p.i))).map(p => p.n + (p.soort === 'stad' && g.lijst.some(q => q !== p && q.n === p.n) ? ' (stad)' : ''));
     return `<p><b>${g.naam}: ${deel(r, g.lijst, 3)} van ${g.lijst.length} kent hij goed.</b> ${deel(r, g.lijst, 0)} van ${g.lijst.length} al geoefend.${zwak.length ? ` Nog lastig of pas geleerd: ${zwak.join(', ')}.` : ''}</p>`;
@@ -356,6 +363,6 @@ window.MV_RIVIER = { nieuw, lees, tekst, kaartje, ouderTekst, open: ctx => { C =
   toestand: () => {
     if (!T || !C.open()) return null; const s = T.rij[T.nr], svg = $('.rv-svg'); let xy = null;
     if (s && svg) { const q = new DOMPoint(...plaats(s.p)).matrixTransform(svg.getScreenCTM()); xy = [q.x, q.y]; }
-    return { fase: T.fase, nr: T.nr, van: T.rij.length, vorm: s && s.vorm, plek: s && s.p.n, groep: s && s.p.g.k, xy, vis: T.fase === 'vis' ? { stap: F.stap, s: F.s, v: F.v } : null, gevangen: T.vis.length };
+    return { fase: T.fase, nr: T.nr, van: T.rij.length, vorm: s && s.vorm, plek: s && s.p.n, groep: s && s.p.g.k, xy, vis: T.fase === 'vis' ? { stap: F.stap, s: F.s, v: F.v } : null, gevangen: T.vis ? 1 : 0, goed: aantalGoed(), tot: T.tot };
   } };
 })();
