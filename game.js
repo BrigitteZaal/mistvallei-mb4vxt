@@ -204,7 +204,7 @@ const st = {
   orders: [], groei: 0, groeiTotaal: 0, ordersKlaar: 0,
   tafels: { niv: 0, hist: [], hulp: {}, fouten: {}, reeks: 0 },
   raceRecord: 0, introGezien: false, trRecord: 0, lm: { 1: [], 2: [], 3: [] },
-  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], hw: [], hk: 0, hks: 0,
+  lh: { ruim: false, voorlees: false, flits: false }, boek: '', mvNr: 1, dg: {}, show: [], tl: [], nw: {}, hw: [], hk: 0, hks: 0,
   ond: {}, klussen: null, vrij: false, velden: [new Array(N).fill(null)], misten: [new Array(N).fill(false)], land: 0, landGoed: 0,
   geb: [{ heel: 0, p: -1, v: 0 }, { heel: 0, p: -1, v: 0 }], // p = product in de maak, v = goede antwoorden waarbij het klaar is
   bh: { n: 0, dak: 0, vlag: 0, heb: 0, aan: 0, beurt: 0, dag: 0 }, // boomhut: n = gebouwde delen, dak/vlag = kleur, heb/aan = spullen (bits), beurt = gratis bouwbeurten, dag = laatst verdiend
@@ -267,7 +267,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'kr rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'nw kr rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -284,6 +284,7 @@ function leesBh(tekst) {
   const [n, dak, vlag, heb, aan, beurt, dag] = String(tekst || '').split('.').map(x => +x || 0);
   return { n: Math.min(BOOMHUT.delen.length, n || 0), dak: BOOMHUT.kleuren[dak] ? dak : 0, vlag: BOOMHUT.kleuren[vlag] ? vlag : 0, heb: heb || 0, aan: aan || 0, beurt: beurt || 0, dag: dag || 0 };
 }
+MV_NIEUW.bron = () => st.nw;
 function bewaarNu() {
   if (!geladen) return; // nooit een half geladen of net geleegde boerderij bewaren
   try {
@@ -293,7 +294,7 @@ function bewaarNu() {
       ...vreemd, gr: grTekst(st.gr), af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
       gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), rv: MV_RIVIER.tekst(st.rv), kr: st.kr.n || st.kr.w ? [st.kr.v, st.kr.w, st.kr.d, st.kr.n].join('.') : '', la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
-      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
+      od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), nw: MV_NIEUW.tekst(st.nw), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
     schrijfOpslag(SID, s);
   } catch (e) {}
@@ -874,6 +875,7 @@ const leesHw = t => String(t || '').split('|').map(x => { const m = /^([a-zA-Z])
 let vraagTel = 0;
 function onthoud(v, goed) {
   vraagTel++;
+  if (v && v.nid && !goed) MV_NIEUW.terug(v.nid); // nieuwe opgave fout: komt later weer vooraan
   if (!v || v.hid == null) return;
   const i = st.hw.findIndex(x => x.id === v.hid && hwGroep(x.s) === hwGroep(v.soort)), x = st.hw[i];
   if (!goed) {
@@ -2642,7 +2644,7 @@ function start() {
     if (s.lh) ['ruim', 'voorlees', 'flits'].forEach((x, i) => { st.lh[x] = s.lh[i] === '1'; });
     else zetLeeshulp(SPELERS[SID].leeshulp);
     st.hw = leesHw(s.hw); st.hk = s.hk || 0; st.hks = s.hks || 0;
-    st.tl = String(s.tl || '').split('.').filter(Boolean).map(Number);
+    st.nw = MV_NIEUW.lees(s.nw); st.tl = String(s.tl || '').split('.').filter(Boolean).map(Number);
     st.boek = s.bk || ''; st.mvNr = s.mv || 1;
     st.dg = {}; String(s.dg || '').split('.').filter(Boolean).forEach(x => { const [d, sec] = x.split('-'); st.dg[d] = +sec; });
     st.show = String(s.sh || '').split('.').filter(Boolean).map(x => x.split('-').map(Number));

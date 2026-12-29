@@ -16,9 +16,14 @@ function vers(key, lijst, id = x => x, max = 12) {
   if (terug) { laatste = dwing; r.push(dwing); return terug; }
   let kandidaten = lijst.filter(x => !r.includes(id(x)));
   if (!kandidaten.length) kandidaten = lijst;
-  const x = K(kandidaten); laatste = id(x); r.push(id(x)); if (r.length > Math.min(max, Math.floor(lijst.length * .7))) r.shift();
+  const nw = window.MV_NIEUW, soort = key.slice(0, 2), onbekend = nw ? kandidaten.filter(x => nw.isNieuw(soort + ':' + id(x))) : []; // nieuwe opgaven gaan voor, met af en toe een bekende ertussen
+  const x = K(onbekend.length && Math.random() < .7 ? onbekend : kandidaten); if (nw) nw.gezien(soort + ':' + id(x)); laatste = id(x); r.push(id(x)); if (r.length > Math.min(max, Math.floor(lijst.length * .7))) r.shift();
   return x;
 }
+const vet = (zin, w) => { // het woord dik maken, ook als het vervoegd in de zin staat
+  for (const begin of [w.length > 5 ? w.replace(/(en|n)$/, '') : w, w.slice(0, Math.ceil(w.length / 2))]) { const r = new RegExp('(?<!\\p{L})' + begin + '\\p{L}*', 'iu'); if (r.test(zin)) return zin.replace(r, m => `<b>${m}</b>`); }
+  return zin;
+};
 const gat = (zin, w) => zin.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\']/g, '\\$&'), 'i'), '<span class="gat">…</span>');
 
 /* ---------------- SPELLING ---------------- */
@@ -26,7 +31,7 @@ function categorieVoor(niv, alleenDictee) {
   const c = D.SPELLING.filter(c => c.niv <= niv && (!alleenDictee || c.dictee));
   if (dwing != null) { const t = c.find(x => x.items.some(i => i.w === dwing)); if (t) return t; }
   // nieuwere categorieën vaker
-  const gewogen = []; c.forEach(x => { const w = x.niv >= niv - 1 ? 3 : 1; for (let i = 0; i < w; i++) gewogen.push(x); });
+  const nw = window.MV_NIEUW, gewogen = []; c.forEach(x => { const w = (x.niv >= niv - 1 ? 3 : 1) * (!alleenDictee && nw && x.items.some(i => nw.isNieuw('sp:' + i.w)) ? 2 : 1); for (let i = 0; i < w; i++) gewogen.push(x); });
   return K(gewogen);
 }
 function kiesVraag(c, it) {
@@ -93,7 +98,8 @@ const SPELLING = {
   ],
   maak(niv, soort) {
     if (soort === 'dictee') {
-      const c = categorieVoor(niv, true); const it = vers('sp', c.items, x => x.w, 30);
+      const c = categorieVoor(niv, true), inge = c.items.filter(x => (window.MV_CLIPS || {})['d_' + slug(x.w)]), it = vers('sp', dwing != null || !inge.length ? c.items : inge, x => x.w, 30); // alleen woorden met een eigen opname
+      if (dwing != null && inge.length && !inge.includes(it)) return kiesVraag(c, it);
       const v = { soort: 'dictee', tekst: 'Luister goed en schrijf het woord op.', som: gat(it.zin, it.w), invoer: 'letters', ant: it.w,
         spreek: `${it.w}. ${it.zin} ${it.w}.`, clip: 'd_' + slug(it.w), uitleg: c.uitleg + ` Het woord is <b>${it.w}</b>.`, cat: c.k };
       v.zonderStem = kiesVraag(c, it);
@@ -107,11 +113,11 @@ const SPELLING = {
     }
     if (soort === 'leestekens') {
       const z = vers('lt', ltPool(D.LT_ZIN, niv), x => x[2], 30);
-      return { soort: 'leestekens', tekst: 'Welke zin is helemaal goed geschreven?', keuzes: schud(z.slice(2)), ant: z[2], lang: true, uitleg: D.LT_REGEL[z[1]] };
+      return { soort: 'leestekens', nid: 'lt:' + z[2], tekst: 'Welke zin is helemaal goed geschreven?', keuzes: schud(z.slice(2)), ant: z[2], lang: true, uitleg: D.LT_REGEL[z[1]] };
     }
     if (soort === 'teken') {
       const z = vers('tk', ltPool(D.LT_TEKEN, niv), x => x[2], 24);
-      return { soort: 'teken', tekst: 'Wat hoort er op de open plek?', som: z[2].replace('__', '<span class="gat gat-teken">&nbsp;</span>'), keuzes: schud([...z[4]]).map(t => TEKEN[t]), ant: TEKEN[z[3]],
+      return { soort: 'teken', nid: 'tk:' + z[2], tekst: 'Wat hoort er op de open plek?', som: z[2].replace('__', '<span class="gat gat-teken">&nbsp;</span>'), keuzes: schud([...z[4]]).map(t => TEKEN[t]), ant: TEKEN[z[3]],
         uitleg: `${D.LT_REGEL[z[1]]} Dus: <b>${z[2].replace('__', z[3] === 'x' ? '' : z[3])}</b>` };
     }
     if (soort === 'ww') return wwTT(niv);
@@ -138,7 +144,7 @@ const WOORDEN = {
       const anderen = schud(D.WOORDEN[niv].filter(x => x.w !== it.w)).slice(0, 3);
       const kaal = it.w.replace(/^(de|het) /, '');
       if (soort === 'betekenis') {
-        return { soort, tekst: `Wat betekent <b>${kaal}</b> in deze zin?`, som: it.zin.replace(new RegExp((kaal.length > 5 ? kaal.replace(/(en|n)$/, '') : kaal) + '\\p{L}*', 'iu'), m => `<b>${m}</b>`), keuzes: schud([it.bet, ...anderen.map(x => x.bet)]), ant: it.bet, lang: true,
+        return { soort, tekst: `Wat betekent <b>${kaal}</b> in deze zin?`, som: vet(it.zin, kaal), keuzes: schud([it.bet, ...anderen.map(x => x.bet)]), ant: it.bet, lang: true,
           uitleg: `${hoofd(kaal)} betekent: ${it.bet}. Lees de zin nog eens met die betekenis erin.` };
       }
       return { soort, tekst: `Welk woord betekent: <b>${it.bet}</b>?`, keuzes: schud([it.w, ...anderen.map(x => x.w)]), ant: it.w,

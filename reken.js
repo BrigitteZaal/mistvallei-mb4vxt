@@ -257,7 +257,7 @@ const GETALLEN = {
       case 'afronden': {
         if (niv <= 1) { const g = R(101, 989); const ant = Math.round(g / 10) * 10; return { soort, tekst: `Rond ${g} af op tientallen.`, ant, uitleg: `Kijk naar de eenheden: ${g % 10}. Bij 5 of meer ga je omhoog, bij minder dan 5 omlaag. Dus ${ant}.` }; }
         if (niv <= 3) { const g = R(1010, 9890); const ant = Math.round(g / 100) * 100; return { soort, tekst: `Rond ${g} af op honderdtallen.`, ant, uitleg: `Kijk naar de tientallen: ${Math.floor(g / 10) % 10}. Bij 5 of meer ga je omhoog, anders omlaag. Dus ${ant}.` }; }
-        const g = R(105, 995) / 10; const ant = Math.round(g); return { soort, tekst: `Rond ${F(g)} af op een heel getal.`, ant, uitleg: `Kijk naar het cijfer achter de komma: ${Math.round(g * 10) % 10}. Bij 5 of meer ga je omhoog, anders omlaag. Dus ${ant}.` };
+        const g = (R(10, 98) * 10 + R(1, 9)) / 10; const ant = Math.round(g); return { soort, tekst: `Rond ${F(g)} af op een heel getal.`, ant, uitleg: `Kijk naar het cijfer achter de komma: ${Math.round(g * 10) % 10}. Bij 5 of meer ga je omhoog, anders omlaag. Dus ${ant}.` };
       }
       case 'verhaal': {
         const n = K(NAMEN);
