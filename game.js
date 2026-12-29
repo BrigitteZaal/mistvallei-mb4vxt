@@ -21,9 +21,10 @@ const KETENS = {
   schaap: { max: 5, namen: ['lammetje', 'jong schaap', 'schaap', 'ram', 'gouden schaap'] },
   mais: { max: 5, namen: ['maiskorrels', 'maisplantje', 'maisplant', 'maiskolf', 'gouden maiskolf'] },
   varken: { max: 5, namen: ['biggetje', 'jong varken', 'varken', 'beer', 'gouden varken'] },
+  appel: { max: 5, namen: ['appelpitten', 'kiemplantje', 'jong appelboompje', 'appelboom', 'gouden appelboom'] },
 };
-const LETTER = { zaad: 'z', kip: 'k', munt: 'm', wortel: 'w', koe: 'c', zon: 'o', schaap: 'a', mais: 'i', varken: 'v' }; // voor de opslag en het ontdekkingsboek
-const ZAK = { zaadzak: 'zaad', wortelzak: 'wortel', hooibaal: 'koe', pittenpot: 'zon', voerbak: 'schaap', maismand: 'mais', voerton: 'varken' }; // tik erop: kost energie, geeft iets nieuws
+const LETTER = { zaad: 'z', kip: 'k', munt: 'm', wortel: 'w', koe: 'c', zon: 'o', schaap: 'a', mais: 'i', varken: 'v', appel: 'e' }; // voor de opslag en het ontdekkingsboek
+const ZAK = { zaadzak: 'zaad', wortelzak: 'wortel', hooibaal: 'koe', pittenpot: 'zon', voerbak: 'schaap', maismand: 'mais', voerton: 'varken', appelkrat: 'appel' }; // tik erop: kost energie, geeft iets nieuws
 /* Land dat je met munten koopt. Nummer 0 is de eigen boerderij. 'goed' = goede antwoorden sinds het vorige stuk land. */
 const LANDEN = [
   { k: 'thuis', naam: 'De boerderij', img: 'zaad3' },
@@ -33,6 +34,7 @@ const LANDEN = [
   { k: 'schaap', naam: 'De schapenwei', img: 'schaap3', prijs: 170, goed: 80, soort: 'schaap', zak: 'voerbak', wat: 'Hier komen schapen wonen.' },
   { k: 'mais', naam: 'Het maisveld', img: 'mais4', prijs: 210, goed: 90, soort: 'mais', zak: 'maismand', wat: 'Hier groeit mais.' },
   { k: 'varken', naam: 'De varkenswei', img: 'varken3', prijs: 250, goed: 100, soort: 'varken', zak: 'voerton', wat: 'Hier komen varkens wonen.' },
+  { k: 'appel', naam: 'De boomgaard', img: 'appel4', prijs: 300, goed: 110, soort: 'appel', zak: 'appelkrat', wat: 'Hier groeien appelbomen.' },
 ];
 const LAND_MIST = 0; // stukken die nog helemaal in de mist liggen
 /* Gebouwen: repareren met hout en steen. Een product is klaar na PRODUCT_GOED goede antwoorden.
@@ -125,8 +127,8 @@ function koekSchrijf(naam, waarde, sessieAlleen = false) {
 const KOEK_MAX = 3900;
 // tekens die in een cookie gewoon mogen, blijven één teken lang; dat scheelt veel ruimte
 /* Ingepakte velden voor de cookie: elk vak is één teken (volgorde van PAK_CODES nooit veranderen, alleen achteraan aanvullen) */
-const PAK_TEKENS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_~!*()'";
-const PAK_CODES = [...'zkmwcoaiv'].flatMap(l => [1, 2, 3, 4, 5].map(n => l + n)).concat([...'KZWHPVMT'], [...'rtb'].flatMap(l => [l, l + '.1', l + '.2', l + '.3']));
+const PAK_TEKENS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_~!*()':@/+=[]{}";
+const PAK_CODES = [...'zkmwcoaiv'].flatMap(l => [1, 2, 3, 4, 5].map(n => l + n)).concat([...'KZWHPVMT'], [...'rtb'].flatMap(l => [l, l + '.1', l + '.2', l + '.3']), [1, 2, 3, 4, 5].map(n => 'e' + n), ['E']);
 function pakIn(s) {
   try {
     const teken = c => { if (!c) return '.'; const i = PAK_CODES.indexOf(c); if (i < 0) throw new Error(c); return PAK_TEKENS[i]; };
@@ -207,6 +209,7 @@ const st = {
   gr: {}, // groei per onderdeel: de laatste 20 antwoorden, elk als één teken (niveau en goed of fout)
   af: { uit: false, h: '' }, // afwisselen: de laatste rondes, één letter per ronde
   sp: MV_TOCHT.nieuwSp(), // het spoor in de mist
+  rv: { b: '', vis: [], g: 0, keer: 0, dag: 0, k: 0, z: 0 }, // de rivier: b = per plek hoe goed hij die kent, vis = [aantal, grootste cm], g = goede antwoorden, z = vangsten sinds de laatste reuzenvis
   gi: { dag: 0, keer: 0, s: [], m: 0, b: 0, g: 0, gd: 0 }, // gitaarhoek: laatste dag, aantal keer geoefend, sterren per les
   vj: { basis: null, extra: 0, dag: 0, mask: 0, worp: 0, vis: [] }, // vijver: basis = goede antwoorden bij het begin, extra = dagbeurten, mask = gegraven stukken, worp = gebruikte wormen, vis = [aantal, grootste cm]
 };
@@ -225,7 +228,7 @@ function resetSt() { const l = JSON.parse(ST_LEEG); Object.keys(st).forEach(k =>
 // st.veld en st.mist zijn altijd het stuk land waar je nu bent
 Object.defineProperty(st, 'veld', { get: () => st.velden[st.land], set: v => { st.velden[st.land] = v; } });
 Object.defineProperty(st, 'mist', { get: () => st.misten[st.land], set: v => { st.misten[st.land] = v; } });
-const goedTotaal = () => [st.tafels, ...Object.values(st.ond)].reduce((a, o) => a + (o.goed || 0), 0) + (st.gi.g || 0) + (st.sp.g || 0); // gitaar en speurtochten tellen mee
+const goedTotaal = () => [st.tafels, ...Object.values(st.ond)].reduce((a, o) => a + (o.goed || 0), 0) + (st.gi.g || 0) + (st.sp.g || 0) + (st.rv.g || 0); // gitaar, speurtochten en de rivier tellen mee
 function ondState(k) { return k === 'tafels' ? st.tafels : st.ond[k]; }
 const vandaag = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
@@ -233,12 +236,12 @@ const dagNr = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60
 /* compacte codering voor het veld */
 function codeer(d) {
   if (!d) return '';
-  const map = { ...LETTER, rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K', wortelzak: 'W', hooibaal: 'H', pittenpot: 'P', voerbak: 'V', maismand: 'M', voerton: 'T' };
+  const map = { ...LETTER, rots: 'r', stronk: 't', struik: 'b', zaadzak: 'Z', kist: 'K', wortelzak: 'W', hooibaal: 'H', pittenpot: 'P', voerbak: 'V', maismand: 'M', voerton: 'T', appelkrat: 'E' };
   return map[d.t] + (d.lv || '') + (d.tik ? '.' + d.tik : '');
 }
 function decodeer(c) {
   if (!c) return null;
-  const map = { z: 'zaad', k: 'kip', m: 'munt', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal', o: 'zon', a: 'schaap', P: 'pittenpot', V: 'voerbak', i: 'mais', v: 'varken', M: 'maismand', T: 'voerton' };
+  const map = { z: 'zaad', k: 'kip', m: 'munt', w: 'wortel', c: 'koe', r: 'rots', t: 'stronk', b: 'struik', Z: 'zaadzak', K: 'kist', W: 'wortelzak', H: 'hooibaal', o: 'zon', a: 'schaap', P: 'pittenpot', V: 'voerbak', i: 'mais', v: 'varken', M: 'maismand', T: 'voerton', e: 'appel', E: 'appelkrat' };
   const [kop, tik] = c.split('.');
   const t = map[kop[0]]; if (!t) return null;
   const d = { t };
@@ -260,7 +263,7 @@ function leesLand(t) {
   st.landGoed = +goed || 0; st.land = st.velden[+nu] ? +nu : 0;
 }
 /* Velden die deze versie niet kent (gemaakt door een nieuwere versie) blijven bewaard en gaan bij het opslaan gewoon weer mee. */
-const BEKEND = 'gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
+const BEKEND = 'rv gr v e m h s af gb bh vj sf gi sp la b mi o g gt n rr i k od kb vrij tr lm lh bk tl hw hk hks mv dg sh ts vb nieuw'.split(' ');
 let vreemd = {};
 const LIED_LEEG = '0'.repeat(16);
 function sfTekst(f) { return f.n ? [f.n, f.heb, f.basis, f.klank, f.tempo, f.nr, ...f.lied.map(l => (l === LIED_LEEG ? '' : l))].join('.') : ''; }
@@ -284,7 +287,7 @@ function bewaarNu() {
     const op = leesStand(lsLees(standNaam(SID)) || ''); if (op && (op.ts || 0) > (laatsteTs[SID] || 0)) maakKopie(SID, 'uit een ander tabblad');
     const s = {
       ...vreemd, gr: grTekst(st.gr), af: (st.af.uit ? '-' : '') + st.af.h, v: 1, e: st.energie, m: st.munten, h: st.hout, s: st.steen,
-      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
+      gb: st.geb.map(g => [g.heel, g.p < 0 ? 'x' : g.p, g.v].join('.')).join('_'), bh: [st.bh.n, st.bh.dak, st.bh.vlag, st.bh.heb, st.bh.aan, st.bh.beurt, st.bh.dag].join('.'), vj: [st.vj.basis, st.vj.extra, st.vj.dag, st.vj.mask.toString(36), st.vj.worp, st.vj.vis.map(v => v[0] ? v.join('-') : '').join('_')].join('.'), sf: sfTekst(st.sf), gi: MV_GITAAR.giTekst(st.gi), sp: MV_TOCHT.spTekst(st.sp), rv: MV_RIVIER.tekst(st.rv), la: landTekst(), b: st.velden[0].map(codeer).join(','), mi: st.misten[0].map(x => x ? 1 : 0).join(''),
       o: st.orders, g: st.groei, gt: st.groeiTotaal, n: st.tafels, rr: st.raceRecord, i: st.introGezien ? 1 : 0, k: st.ordersKlaar,
       od: Object.fromEntries(Object.entries(st.ond).map(([k, o]) => [k, [o.niv, (o.hist || []).join(''), o.reeks || 0, o.start || 0, o.laatst || 0, o.goed || 0, o.tot || 0, o.flitsMs || 0, Object.entries(o.fouten || {}).filter(x => x[1]).map(x => x[0] + ':' + x[1]).join('|')]])), kb: st.klussen, vrij: st.vrij ? 1 : 0, tr: st.trRecord, lm: st.lm, lh: ['ruim', 'voorlees', 'flits'].map(x => st.lh[x] ? 1 : 0).join(''), bk: st.boek, tl: st.tl.join('.'), hw: hwTekst(st.hw), hk: st.hk, hks: st.hks, mv: st.mvNr, dg: Object.entries(st.dg).sort((a, b) => a[0] - b[0]).slice(-45).map(x => x[0] + '-' + x[1]).join('.'), sh: st.show.slice(-10).map(x => x.join('-')).join('.'),
     };
@@ -362,13 +365,13 @@ function tekenVak(i, nieuw = false) {
 function naamVan(d) {
   if (KETENS[d.t]) return KETENS[d.t].namen[d.lv - 1];
   if (VAST[d.t]) return VAST[d.t].naam;
-  return { zaadzak: 'zaadzak', kist: 'voorraadkist', wortelzak: 'zak met wortelzaadjes', hooibaal: 'hooibaal', pittenpot: 'pot met zonnepitten', voerbak: 'voerbak', maismand: 'mand met maiskorrels', voerton: 'ton met varkensvoer' }[d.t] || d.t;
+  return { zaadzak: 'zaadzak', kist: 'voorraadkist', wortelzak: 'zak met wortelzaadjes', hooibaal: 'hooibaal', pittenpot: 'pot met zonnepitten', voerbak: 'voerbak', maismand: 'mand met maiskorrels', voerton: 'ton met varkensvoer', appelkrat: 'krat met appels' }[d.t] || d.t;
 }
 function tekenAlles() { for (let i = 0; i < N; i++) tekenVak(i); tekenVoorraad(); tekenOrders(); tekenMist(); tekenKlussen(); tekenLanden(); }
 function tekenVoorraad() {
   $('#v-energie').textContent = st.energie; $('#v-munten').textContent = st.munten;
   $('#v-hout').textContent = st.hout; $('#v-steen').textContent = st.steen;
-  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut(); tekenVijver(); tekenSchuur(); tekenTocht();
+  $('#pil-munten').classList.toggle('kan-kopen', kanKopen()); tekenGebouwen(); tekenBoomhut(); tekenVijver(); tekenRivier(); tekenSchuur(); tekenTocht();
 }
 function bonk(id) { const el = $(id); el.classList.remove('bonk'); void el.offsetWidth; el.classList.add('bonk'); }
 function tekenRecord() {}
@@ -1499,7 +1502,7 @@ function openBoek() {
   const dicht = LANDEN.slice(st.velden.length).map(l => l.soort), ketens = Object.entries(KETENS).filter(([t]) => !dicht.includes(t));
   const totaal = ketens.reduce((a, [, k]) => a + k.max, 0);
   $('#oefen-status').innerHTML = `<span class="klein boek-teller">${st.boek.length / 2} van ${totaal}</span>`;
-  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', wortel: 'Op het wortelveld', koe: 'In de koeienwei', zon: 'In het zonnebloemenveld', schaap: 'In de schapenwei', mais: 'Op het maisveld', varken: 'In de varkenswei' };
+  const titels = { zaad: 'Op de akker', kip: 'In het kippenhok', munt: 'In de beurs', wortel: 'Op het wortelveld', koe: 'In de koeienwei', zon: 'In het zonnebloemenveld', schaap: 'In de schapenwei', mais: 'Op het maisveld', varken: 'In de varkenswei', appel: 'In de boomgaard' };
   body.innerHTML = `<div class="boek">${ketens.map(([t, k]) => `<section class="boek-rij"><h3>${titels[t] || t}</h3><div class="boek-items">${k.namen.map((n, i) => {
     const ok = st.boek.includes(LETTER[t] + (i + 1));
     return `<figure class="boek-item ${ok ? '' : 'onbekend'}"><img src="assets/${t}${i + 1}.webp" alt=""><figcaption>${ok ? n : '?'}</figcaption></figure>`;
@@ -1531,6 +1534,7 @@ const LAND_TIP = {
   schaap: 'Tik op de voerbak, dan komt er een lammetje. Een schaap of een ram kan ook een lammetje lokken.',
   mais: 'Tik op de mand voor maiskorrels. Drie dezelfde bij elkaar groeien uit tot een maisplant.',
   varken: 'Tik op de ton met voer, dan komt er een biggetje. Een varken of een beer kan ook een biggetje lokken. Een beer is een mannetjesvarken.',
+  appel: 'Tik op de krat met appels voor appelpitten. Drie dezelfde bij elkaar groeien uit tot een appelboom.',
 };
 function gaNaarLand(i) { if (!st.velden[i]) return; st.land = i; tekenAlles(); bewaarNu(); }
 function beginLand(l) {
@@ -1811,6 +1815,13 @@ function haalOp() {
   openVijver('Goed gedaan. De vis zwemt straks weer in je vijver.', `<div class="vj-vangst"><img src="assets/vis_${x.k}.webp" alt=""><b>Een ${x.naam} van ${cm} cm</b><span>${nieuw ? 'Nieuw in je vissenboek. ' : record ? 'Je nieuwe record. ' : ''}Je krijgt ${m} munten.</span><button class="knop knop-groen knop-klein" id="vj-terug">Zet hem terug</button></div>`);
 }
 $('#vijver').addEventListener('click', () => openVijver());
+/* ---------- de rivier (rivier.js): topografie en vissen ---------- */
+function tekenRivier() { const el = $('#rivier'), wacht = missieEerst() > 0, k = MV_RIVIER.kaartje(st.rv, SID, wacht); el.classList.toggle('roept', k.roept && !wacht); el.innerHTML = k.html; }
+$('#rivier').addEventListener('click', () => {
+  if (sessie) return; audio(); if (missieEerst()) return toonMissie('De rivier');
+  MV_RIVIER.open({ body, openOefen, geluid, letterbord: letterBordHTML, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), rv: () => st.rv, speler: () => SID, bewaar: bewaarNu, open: () => !oefen.hidden && !!body.querySelector('.rv'),
+    dag: dagNr, startSessie: () => { sessie = { soort: 'tocht', wacht: true }; }, sluit: () => sluitOefen(), munten: n => { st.munten += n; tekenVoorraad(); geluid.munt(); bewaarNu(); }, energie: n => { st.energie += n; tekenVoorraad(); bonk('#pil-energie'); bewaarNu(); } });
+});
 
 /* ======================================================================
    HET SCHUURFEEST: schuur opknappen, gasten laten dansen, zelf een deuntje maken
@@ -2224,6 +2235,9 @@ function toonOuders(id) {
       <p><b>${vjStukken(vjS)} van de ${VIJVER.schat.length}</b> stukken gegraven, <b>${vjS.vis.filter(v => v[0]).length} van de ${VIJVER.vissen.length}</b> vissoorten gevangen, ${vjS.vis.reduce((a, v) => a + v[0], 0)} vissen in totaal.</p>
       <p>Elke dag na de eerste klus krijgt ${SPELERS[id].naam} een extra schep en worm. Ook elke ${VIJVER.per} goede antwoorden geven een schep en een worm. Is de vijver af, dan gaat het vissen gewoon door.</p>
     </section>
+    <section><h3>De rivier: topografie</h3>
+      ${MV_RIVIER.ouderTekst(s.rv, id, SPELERS[id].naam, datumVan)}
+    </section>
     <section><h3>Het schuurfeest</h3>
       <p>${sfS.n < SCHUUR.delen.length ? `<b>${sfS.n} van de ${SCHUUR.delen.length}</b> delen van de schuur zijn opgeknapt. Dat kost munten en steen.` : `De schuur is open. ${SPELERS[id].naam} heeft <b>${SCHUUR.spullen.filter((_, i) => heeftBit(sfS.heb, i)).length} van de ${SCHUUR.spullen.length}</b> spullen en ${sfS.lied.filter(l => l !== LIED_LEEG).length} van de 3 liedjes gevuld.`}</p>
       <p>Is de schuur open, dan komt er bij elke ${SCHUUR.perGast} goede antwoorden een nieuwe gast dansen, tot alle ${SCHUUR.gasten.length} er zijn.</p>
@@ -2539,7 +2553,7 @@ function start() {
   vreemd = {};
   if (s && !s.nieuw) {
     Object.keys(s).forEach(k => { if (!BEKEND.includes(k)) vreemd[k] = s[k]; });
-    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.af = leesAf(s.af);
+    st.bh = leesBh(s.bh); st.vj = leesVj(s.vj); st.sf = leesSf(s.sf); st.gi = MV_GITAAR.leesGi(s.gi); st.sp = MV_TOCHT.leesSp(s.sp); st.rv = MV_RIVIER.lees(s.rv); st.af = leesAf(s.af);
     st.gr = grUit(s, SID);
     st.energie = s.e; st.munten = s.m; st.hout = s.h; st.steen = s.s;
     st.veld = s.b.split(',').map(decodeer); while (st.veld.length < N) st.veld.push(null);
@@ -2592,7 +2606,7 @@ function start() {
 /* testhaak */
 window.render_game_to_text = () => JSON.stringify({
   energie: st.energie, munten: st.munten, hout: st.hout, steen: st.steen, niveauTafels: NIVEAUS[st.tafels.niv], niveaus: Object.fromEntries(PLEKKEN.map(p => [p.k, NIVEAUS[ondState(p.k).niv]])), klussen: st.klussen, afwisselen: st.af, sessieOnd: sessie && sessie.ond,
-  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, tocht: Object.assign({ nu: MV_TOCHT.toestand() }, st.sp), gitaar: Object.assign(MV_GITAAR.toestand(), st.gi), schuur: Object.assign({ gasten: gasten(), speelt: !!band }, st.sf), vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
+  land: st.land, landen: st.velden.length, goedTotaal: goedTotaal(), landGoed: st.landGoed, gebouwen: st.geb, boomhut: st.bh, tocht: Object.assign({ nu: MV_TOCHT.toestand() }, st.sp), gitaar: Object.assign(MV_GITAAR.toestand(), st.gi), schuur: Object.assign({ gasten: gasten(), speelt: !!band }, st.sf), rivier: Object.assign({ nu: MV_RIVIER.toestand() }, st.rv), vijver: Object.assign({ scheppen: scheppen(), wormen: wormen(), hengel }, st.vj),
   veld: st.veld.map((d, i) => st.mist[i] ? '~' : d ? codeer(d) : '.'), orders: st.orders, groei: st.groeiTotaal,
   vraag: sessie && sessie.vraag ? { som: sessie.vraag.som, tekst: sessie.vraag.tekst, ant: sessie.vraag.ant, antTekst: antTekst(sessie.vraag), keuzes: sessie.vraag.keuzes, soort: sessie.vraag.soort, invoer: sessie.vraag.invoer, flits: sessie.vraag.flits, leestekst: !!sessie.vraag.leestekst } : null, sessieSoort: sessie && sessie.soort, stem: stemKan(), trRecord: st.trRecord, lm: st.lm,
 });
