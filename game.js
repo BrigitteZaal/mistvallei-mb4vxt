@@ -1918,6 +1918,10 @@ $('#vijver').addEventListener('click', () => openVijver());
 /* ---------- de rivier (rivier.js): topografie en vissen ---------- */
 /* het dorp staat in dorp.js */
 MV_DORP.zet({ body, openOefen, geluid, eis: eisBalk, spreek: t => spreek(t), voorlees: () => st.lh.voorlees && stemKan(), dp: () => st.dp, goed: () => goedTotaal(), dag: dagNr, bezig: () => !!sessie, voorraad: () => ({ munten: st.munten, hout: st.hout, steen: st.steen }),
+  // juwelier Saar: slijpen telt mee als goed antwoord bij meetkunde, maar verandert het niveau niet (het is maar één soort opgave)
+  stenen: lv => telOpVeld('juweel', lv), pakSteen: lv => haalVanVeld('juweel', lv, 1), niv: () => ondState('meetkunde').niv, wacht: () => { if (!missieEerst()) return false; toonMissie('de slijptafel'); return true; },
+  startSessie: () => { audio(); sessie = { soort: 'tocht', wacht: true }; }, klaarSessie: () => { telTijd(); sessie = null; laatsteActie = 0; },
+  tel: goed => { const o = ondState('meetkunde'); o.laatst = dagNr(); o.tot = (o.tot || 0) + 1; if (goed) { o.goed = (o.goed || 0) + 1; st.energie++; } },
   munten: () => { $('#oefen-status').innerHTML = `<span class="klein boek-teller">Je hebt ${st.munten} munten</span>`; }, betaal: (m, h, s) => { st.munten -= m; st.hout -= h; st.steen -= s; }, bewaar: () => { tekenVoorraad(); tekenOrders(); bewaarNu(); } });
 function tekenDorp() { const el = $('#dorp'), k = MV_DORP.kaartje(st.dp); el.classList.toggle('roept', k.roept); el.innerHTML = k.html; }
 $('#dorp').addEventListener('click', () => MV_DORP.open());

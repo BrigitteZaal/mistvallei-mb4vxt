@@ -893,3 +893,26 @@ button.dp-plek { cursor: pointer; }
 .bz { border-color: #d9a52c; background: #fff8df; } .bz-kop { overflow: hidden; background: #cfeafa; width: 46px; height: 46px; } .bz-kop img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 .bz-waar { display: flex; align-items: center; gap: 10px; margin-top: 2px; } .bz-waar b { font-family: var(--kop); line-height: 1.15; } .bz .klein { margin: 4px 0 0; } .bz-rechts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
 .dp-plek:not(.mist) { z-index: 1; }
+/* juwelier Saar: lantaarns en slijpen */
+.dp-saar { left: 51%; bottom: 3%; width: 15%; }
+.dp-lamp { position: absolute; width: 13%; transform: translateX(-50%); pointer-events: none; } .dp-lamp svg { position: relative; display: block; width: 100%; height: auto; }
+.dp-lamp.aan::before { content: ''; position: absolute; left: 50%; top: 50%; width: 460%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--gl) 75%, white) 0, var(--gl) 18%, transparent 66%); opacity: .62; animation: sl-gloed 3.2s ease-in-out infinite alternate; } @keyframes sl-gloed { to { opacity: .42; } }
+.dp-avond { background: linear-gradient(#5b6ea6 0 70%, #6b9a55 70%); } .dp-avond .dp-huis > img { filter: brightness(.86); }
+.sl-lijst { display: grid; gap: 8px; margin: 12px 0; }
+.sl-rij { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px; background: #fff; border: 2px solid #e5cf9a; border-radius: 14px; } .sl-rij > img { width: 46px; } .sl-rij b { font-family: var(--kop); font-size: 1.1rem; } .sl-rij p { margin: 2px 0 0; } .sl-rij.aan { background: #fff6d3; }
+.sl-knoppen { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.sl { display: grid; gap: 12px; justify-items: center; }
+.sl-kop { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; } .sl-kop > img { width: 100%; } .sl-kop .dp-ballon p { margin: 0; min-height: 3.1em; } .sl-kop .dp-voor { margin-top: 6px; }
+.sl-tafel { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; padding: 14px; background: #c98b4f; border: 3px solid #7a4a22; border-radius: 18px; }
+.sl-rooster { position: relative; display: grid; width: min(100%, calc(clamp(330px, 46vh, 380px) * var(--b) / var(--h)), 460px); background: #f7ecd2; border: 3px solid #4d2c14; border-radius: 10px; overflow: hidden; }
+.sl-vak { position: relative; padding: 3%; border: 1px solid #cdb78a; background: none; min-width: 0; min-height: 0; aspect-ratio: 1; font: inherit; touch-action: manipulation; } button.sl-vak { cursor: pointer; } .sl-vak.vast { background: #e6d5ae; } .sl-vak svg { display: block; width: 100%; height: 100%; }
+button.sl-vak:focus-visible { outline: 3px solid #2f7fd8; outline-offset: -3px; } @media (hover: hover) { button.sl-vak:hover { background: #fffaf0; } }
+.sl-vak.mis { background: #ffd3c7; } .sl-vak.mis svg { opacity: .55; animation: sl-schud .35s 2; } @keyframes sl-schud { 25% { transform: translateX(-6%); } 75% { transform: translateX(6%); } }
+.sl-vak.hulp { box-shadow: inset 0 0 0 5px #2f7fd8; }
+.sl-lijn { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .sl-lijn line { stroke: #c62828; stroke-width: 5; stroke-dasharray: 11 6; vector-effect: non-scaling-stroke; }
+.sl-rooster.af { box-shadow: 0 0 0 6px #ffe89a, 0 0 34px 10px #fff3c0; }
+.sl-stand { display: grid; gap: 10px; } .sl-stand i { width: 20px; height: 20px; transform: rotate(45deg); border: 3px solid #4d2c14; background: #b07a45; } .sl-stand i.nu { background: #fff3d6; } .sl-stand i.af { background: #ffd23f; }
+.sl-pennen { display: grid; gap: 10px; } .sl-pennen button { width: 56px; height: 56px; padding: 4px; border: 3px solid transparent; border-radius: 14px; background: none; cursor: pointer; } .sl-pennen button[aria-pressed="true"] { border-color: #fff; background: #7a4a22; } .sl-pennen button:focus-visible { outline: 3px solid #2f7fd8; } .sl-pennen svg { display: block; }
+@media (max-width: 620px) { .sl-tafel { flex-direction: column; gap: 12px; padding: 12px 6px; } .sl-stand, .sl-pennen { grid-auto-flow: column; } .sl-rij { grid-template-columns: 40px minmax(0, 1fr); } .sl-rij > img { width: 40px; } .sl-rij .knop { grid-column: 2; justify-self: start; } .sl-begin { grid-template-columns: 84px minmax(0, 1fr); gap: 10px; } .sl-begin > img { width: 84px; } .sl-kop { grid-template-columns: 62px minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .dp-lamp.aan::before, .sl-vak.mis svg { animation: none; } }
+.dp-lamp { width: 17%; } .dp-kaart .dp-lamp { width: 25%; } .dp-kaart .dp-lamp.aan::before { opacity: .8; width: 400%; }
