@@ -2,7 +2,8 @@
    { naam, klus, img, uitlegKort, soorten[6], maak(niv, soort, ctx) } */
 (function () {
 'use strict';
-const D = window.MV_TAALDATA;
+const D = window.MV_TAALDATA, TN = window.MV_TAALNIV; // TN: indeling en vraagmakers uit niveau_taal.js
+const niveaus = t => { const l = t.map(x => x.split(' ')), s = l.slice(1); s[-1] = l[0]; return s; };
 const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const K = l => l[Math.floor(Math.random() * l.length)];
 const schud = l => { const a = l.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -29,7 +30,7 @@ const gat = (zin, w) => zin.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\']/g,
 /* ---------------- SPELLING ---------------- */
 function categorieVoor(niv, alleenDictee) {
   const c = D.SPELLING.filter(c => c.niv <= niv && (!alleenDictee || c.dictee));
-  if (dwing != null) { const t = c.find(x => x.items.some(i => i.w === dwing)); if (t) return t; }
+  if (dwing != null) { const t = D.SPELLING.find(x => x.items.some(i => i.w === dwing)); if (t) return t; } // een herhaalwoord blijft altijd te vinden, ook als de indeling verandert
   // nieuwere categorieën vaker
   const nw = window.MV_NIEUW, gewogen = []; c.forEach(x => { const w = (x.niv >= niv - 1 ? 3 : 1) * (nw && x.items.some(i => nw.isNieuw('sp:' + i.w)) ? 2 : 1); for (let i = 0; i < w; i++) gewogen.push(x); });
   return K(gewogen);
@@ -39,26 +40,24 @@ function kiesVraag(c, it) {
   return { soort: 'kies', tekst: 'Welk woord is goed geschreven?', som: gat(it.zin, it.w), keuzes, ant: it.w, uitleg: c.uitleg + ` Het is <b>${it.w}</b>.`, cat: c.k };
 }
 function wwTT(niv) {
-  const kandidaten = D.WW.filter(w => (D.WW_ZIN[w[0]] || []).length && (w[0] === dwing || niv >= 3 || /d$/.test(w[0]) || Math.random() < .3));
+  let kandidaten = D.WW.filter(w => (D.WW_ZIN[w[0]] || []).length && (w[0] === dwing || TN.wwNiv.ww(w, niv))); if (niv >= 4 && dwing == null && Math.random() < .65) kandidaten = kandidaten.filter(w => /d$/.test(w[0]));
   const [stam] = vers('ww', kandidaten, w => w[0]);
   const rest = K(D.WW_ZIN[stam]);
-  const vorm = K(niv >= 3 ? ['ik', 'jij', 'hij', 'naam', 'jijInv', 'hijInv'] : ['ik', 'jij', 'hij', 'naam', 'hij']);
+  const vorm = K(['ik', 'jij', 'hij', 'naam', 'hij']);
   const naam = K(['Lisa', 'Finn', 'Tijs', 'Opa Sjors', 'De boer']);
   const metT = stam.endsWith('t') ? stam : stam + 't';
   let zin, ant, uitleg;
   if (vorm === 'ik') { ant = stam; zin = `Ik ___ ${rest}.`; uitleg = `Bij "ik" schrijf je alleen de stam: ik ${stam}.`; }
   else if (vorm === 'jij') { ant = metT; zin = `Jij ___ ${rest}.`; uitleg = `Bij "jij" (voor het werkwoord) komt er een t achter de stam: jij ${metT}. Denk aan "jij loopt".`; }
   else if (vorm === 'hij' || vorm === 'naam') { const o = vorm === 'naam' ? naam : K(['Hij', 'Zij']); ant = metT; zin = `${o} ___ ${rest}.`; uitleg = `Bij hij, zij of een naam komt er een t achter de stam: ${/^(Hij|Zij)$/.test(o) ? o.toLowerCase() : o} ${metT}. Denk aan "lopen": hij loopt.`; }
-  else if (vorm === 'jijInv') { ant = stam; zin = `___ jij ${rest}?`; uitleg = `Staat "jij" achter het werkwoord, dan komt er geen t bij: ${hoofd(stam)} jij? Denk aan "loop jij?".`; }
-  else { ant = metT; zin = `___ hij ${rest}?`; uitleg = `Bij "hij" komt er altijd een t achter de stam, ook als hij achter het werkwoord staat: ${hoofd(metT)} hij? Denk aan "loopt hij?".`; }
   const begin = zin.startsWith('___');
   const opties = new Set([stam, metT]);
   if (stam.endsWith('d')) opties.add(stam.slice(0, -1) + 't'); else if (stam.endsWith('t')) { opties.add(stam + 't'); opties.add(stam + 'd'); } else opties.add(stam + 'd');
   const keuzes = schud([...opties].slice(0, 3)).map(x => begin ? hoofd(x) : x);
   return { soort: 'ww', tekst: 'Welk woord hoort op de puntjes?', som: zin.replace('___', '<span class="gat">…</span>'), keuzes, ant: begin ? hoofd(ant) : ant, uitleg };
 }
-function wwVT() {
-  const zwak = D.WW.filter(w => /(t|d)e$/.test(w[2]) && (D.WW_ZIN[w[0]] || []).length);
+function wwVT(niv) {
+  const zwak = D.WW.filter(w => /(t|d)e$/.test(w[2]) && (w[0] === dwing || TN.wwNiv.wwvt(w, niv)) && (D.WW_ZIN[w[0]] || []).length);
   const [stam, inf, vt] = vers('wwvt', zwak, w => w[0]);
   const rest = K(D.WW_ZIN[stam]);
   const fout1 = vt.endsWith('dde') ? vt.slice(0, -3) + 'de' : vt.endsWith('tte') ? vt.slice(0, -3) + 'te' : vt.endsWith('te') ? vt.slice(0, -2) + 'de' : vt.slice(0, -2) + 'te';
@@ -81,6 +80,8 @@ function meervoudUitleg(ev, mv) {
   if (kort) return `Het meervoud van ${ev} is ${mv}. De klank is kort, daarom verdubbel je de medeklinker.`;
   if (lang) return `Het meervoud van ${ev} is ${mv}. De klank is lang en staat aan het eind van een stukje, dan is één klinker genoeg.`;
   if (/[vz]en$/.test(mv) && /[fs]$/.test(ev)) return `Het meervoud van ${ev} is ${mv}. Als je het woord langer maakt, hoor je een ${mv.slice(-3, -2)}.`;
+  if (mv === ev + 'en') return `Het meervoud van ${ev} is ${mv}. Je zet er -en achter, de rest van het woord blijft gelijk.`;
+  if (mv === ev + 's') return `Het meervoud van ${ev} is ${mv}. Je zet er een s achter.`;
   return `Het meervoud van ${ev} is ${mv}. Dit meervoud moet je gewoon onthouden.`;
 }
 const TEKEN = { '.': '.  punt', '?': '?  vraagteken', '!': '!  uitroepteken', ',': ',  komma', ':': ':  dubbele punt', '"': '"  aanhalingsteken', "'": "'  apostrof", '-': '-  koppelteken', ')': ')  haakje', x: 'niets' };
@@ -88,14 +89,7 @@ const TEKEN = { '.': '.  punt', '?': '?  vraagteken', '!': '!  uitroepteken', ',
 const ltPool = (lijst, niv) => { const eigen = lijst.filter(z => z[0] === niv), lager = lijst.filter(z => z[0] < niv && z[0] >= niv - 2); return lager.length && Math.random() < .3 ? lager : eigen; };
 const SPELLING = {
   naam: 'De brievenbus', klus: 'Postklus', img: 'brievenbus', uitlegKort: 'Spelling',
-  soorten: [
-    ['dictee', 'dictee', 'kies', 'kies', 'meervoud', 'leestekens', 'teken'],
-    ['dictee', 'dictee', 'kies', 'kies', 'meervoud', 'leestekens', 'teken'],
-    ['dictee', 'dictee', 'kies', 'ww', 'meervoud', 'leestekens', 'teken'],
-    ['dictee', 'kies', 'ww', 'ww', 'wwvt', 'meervoud', 'leestekens', 'teken'],
-    ['dictee', 'kies', 'ww', 'wwvt', 'wwvd', 'leestekens', 'teken'],
-    ['dictee', 'kies', 'ww', 'wwvt', 'wwvd', 'wwvd', 'leestekens', 'teken'],
-  ],
+  soorten: niveaus(TN.spelling),
   maak(niv, soort) {
     if (soort === 'dictee') {
       const c = categorieVoor(niv, true), inge = c.items.filter(x => (window.MV_CLIPS || {})['d_' + slug(x.w)]), it = vers('sp', dwing != null || !inge.length ? c.items : inge, x => x.w, 30); // alleen woorden met een eigen opname
@@ -106,11 +100,15 @@ const SPELLING = {
       return v;
     }
     if (soort === 'kies') { const c = categorieVoor(niv, false); return kiesVraag(c, vers('sp', c.items, x => x.w, 30)); }
+    if (TN.WERK[soort]) return TN.WERK[soort](vers);
+    if (soort === 'grammatica') return TN.grammatica(niv);
     if (soort === 'meervoud') {
-      const [ev, mv] = vers('mv', D.MEERVOUD.filter(m => m[2] <= niv), m => m[0]);
+      const [ev, mv] = vers('mv', D.MEERVOUD.filter(m => m[0] === dwing || (m[2] <= niv && m[2] >= niv - 2)), m => m[0]);
       return { soort: 'meervoud', tekst: 'Schrijf het meervoud op.', som: `één ${ev}, twee`, invoer: 'letters', ant: mv,
         uitleg: mv.includes("'") ? `Eindigt een woord op een klinker als a, o, u of y, dan krijgt het meervoud een apostrof: ${mv}.` : mv.includes('ë') ? `Bij ee of ie en dan -en krijg je een trema: ${mv}.` : meervoudUitleg(ev, mv) };
     }
+    if (soort === 'leestekens' && (niv < 0 || Math.random() < .5)) { const [regel, goed, fout] = TN.ltDelen(niv); return { soort, tekst: 'Welke zin is helemaal goed geschreven?', keuzes: schud([goed, ...fout]), ant: goed, lang: true, uitleg: D.LT_REGEL[regel] }; }
+    if (soort === 'teken' && (niv < 0 || Math.random() < .5)) { const [regel, , , zin, t, k] = TN.ltDelen(niv); return { soort, tekst: 'Wat hoort er op de open plek?', som: zin.replace('__', '<span class="gat gat-teken">&nbsp;</span>'), keuzes: schud([...k]).map(x => TEKEN[x]), ant: TEKEN[t], uitleg: `${t === '.' && niv < 1 ? 'Achter een gewone zin die iets vertelt, komt een punt.' : D.LT_REGEL[regel]} Dus: <b>${zin.replace('__', t)}</b>` }; }
     if (soort === 'leestekens') {
       const z = vers('lt', ltPool(D.LT_ZIN, niv), x => x[2], 30);
       return { soort: 'leestekens', nid: 'lt:' + z[2], tekst: 'Welke zin is helemaal goed geschreven?', keuzes: schud(z.slice(2)), ant: z[2], lang: true, uitleg: D.LT_REGEL[z[1]] };
@@ -121,24 +119,18 @@ const SPELLING = {
         uitleg: `${D.LT_REGEL[z[1]]} Dus: <b>${z[2].replace('__', z[3] === 'x' ? '' : z[3])}</b>` };
     }
     if (soort === 'ww') return wwTT(niv);
-    if (soort === 'wwvt') return wwVT();
+    if (soort === 'wwvt') return wwVT(niv);
     return wwVD();
   },
 };
 
 /* ---------------- WOORDENSCHAT ---------------- */
-function woordPool(niv) { const l = D.WOORDEN[niv].slice(); if (niv > 0) l.push(...D.WOORDEN[niv - 1].slice(0, 6)); return l; }
+function woordPool(niv) { if (dwing != null) return [-1, 0, 1, 2, 3, 4, 5].flatMap(n => D.WOORDEN[n]); const l = D.WOORDEN[niv].slice(); if (niv > -1) l.push(...D.WOORDEN[niv - 1].slice(0, 6)); return l; }
 const WOORDEN = {
   naam: 'De molen', klus: 'Molenklus', img: 'molen', uitlegKort: 'Woordenschat',
-  soorten: [
-    ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel'],
-    ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking'],
-    ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking'],
-    ['betekenis', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking'],
-    ['betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr'],
-    ['betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr'],
-  ],
+  soorten: niveaus(TN.woorden),
   maak(niv, soort) {
+    if (TN.WOORD[soort]) return TN.WOORD[soort](vers);
     if (soort === 'betekenis' || soort === 'welkwoord') {
       const pool = woordPool(niv), it = vers('wd', pool, x => x.w, 20);
       const anderen = schud(D.WOORDEN[niv].filter(x => x.w !== it.w)).slice(0, 3);
@@ -151,7 +143,7 @@ const WOORDEN = {
         uitleg: `${hoofd(it.w)} betekent ${it.bet}. Voorbeeld: ${it.zin}` };
     }
     if (soort === 'synoniem' || soort === 'tegendeel') {
-      const pool = D.PAREN.filter(p => p[3] <= niv && p[3] >= niv - 2);
+      const pool = D.PAREN.filter(p => p[0] === dwing || (p[3] <= niv && p[3] >= niv - 2));
       const p = vers('pr' + soort, pool, x => x[0]);
       const goed = soort === 'synoniem' ? p[1] : p[2];
       const fout = schud(D.PAREN.filter(x => x[0] !== p[0] && x[3] <= niv + 1).map(x => soort === 'synoniem' ? x[2] : x[1]).filter(x => x !== goed && x !== p[0])).slice(0, 2);
@@ -172,7 +164,7 @@ const WOORDEN = {
 };
 
 /* ---------------- BEGRIJPEND LEZEN ---------------- */
-const LEZEN = {
+const LEZEN = { // soorten[-1] staat onder dit blok
   naam: 'De hooischuur', klus: 'Leesklus', img: 'hooischuur', uitlegKort: 'Begrijpend lezen',
   soorten: [['tekst'], ['tekst'], ['tekst'], ['tekst'], ['tekst'], ['tekst']],
   maak(niv, soort, ctx) {
@@ -215,10 +207,11 @@ function lijktOp(w) {
 }
 const SNEL = {
   naam: 'De tractorschuur', klus: 'Flitsklus', img: 'tractor', uitlegKort: 'Snel lezen', klusVragen: 6,
-  soorten: [['flits'], ['flits'], ['flits'], ['flits'], ['flits'], ['flits']],
+  soorten: niveaus(TN.snel),
   flitsStart: [1100, 900, 750, 600, 500, 420],
-  maak(niv) {
-    const pool = D.FLITS[niv].concat(niv > 0 ? D.FLITS[niv - 1] : []);
+  maak(niv, soort) {
+    if (soort === 'groep') return TN.groep(niv);
+    const pool = dwing != null ? [-1, 0, 1, 2, 3, 4, 5].flatMap(n => D.FLITS[n]) : D.FLITS[niv].concat(niv > -1 ? D.FLITS[niv - 1] : []);
     const w = vers('fl', pool, x => x, 20);
     return { soort: 'flits', flits: w, tekst: 'Kijk goed. Welk woord zag je?', keuzes: schud([w, ...lijktOp(w)]), ant: w, uitleg: `Het woord was <b>${w}</b>. Kijk de volgende keer meteen naar het hele woord, van links naar rechts.` };
   },
@@ -227,7 +220,7 @@ const SNEL = {
 /* ---------------- FOUTEN HERHALEN ----------------
    Elke vraag over één woord krijgt hid (het woord) en hniv (het niveau waarop hij gemaakt is).
    Met ctx.herhaal maakt een onderdeel opnieuw een vraag over dat woord. */
-const HERHAAL = ['dictee', 'kies', 'meervoud', 'ww', 'wwvt', 'wwvd', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr', 'flits'];
+const HERHAAL = ['dictee', 'kies', 'meervoud', 'ww', 'wwvt', 'wwvd', 'betekenis', 'welkwoord', 'synoniem', 'tegendeel', 'uitdrukking', 'welkeuitdr', 'flits', 'wwvoor', 'wwsterk', 'wwbijv', 'voegsel', 'meerduidig'];
 [SPELLING, WOORDEN, SNEL].forEach(o => {
   const maak = o.maak;
   o.maak = (niv, soort, ctx) => {
@@ -238,6 +231,7 @@ const HERHAAL = ['dictee', 'kies', 'meervoud', 'ww', 'wwvt', 'wwvd', 'betekenis'
   };
 });
 
+LEZEN.soorten[-1] = ['tekst']; SNEL.flitsStart[-1] = 1300;
 window.MV_TAAL = { spelling: SPELLING, woorden: WOORDEN, lezen: LEZEN, snel: SNEL };
 window.MV_TAALHULP = { schud, lijktOp, slug };
 })();

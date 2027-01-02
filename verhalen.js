@@ -84,7 +84,7 @@ function verhaal(ond, niv) {
   const eigen = L.filter(v => v.ond === ond && v.niv === niv), kan = eigen.filter(v => !recent.includes(v.id)), l = kan.length ? kan : eigen; if (!l.length) return null;
   const nieuw = l.filter(v => N.isNieuw('vh:' + v.id)), x = K(nieuw.length && Math.random() < .7 ? nieuw : l);
   let v = null; for (let i = 0; i < 40 && !v; i++) v = x.maak(); if (!v) return null;
-  recent.push(x.id); if (recent.length > 4) recent.shift(); N.gezien('vh:' + x.id);
+  recent.push(x.id); if (recent.length > 7) recent.shift(); N.gezien('vh:' + x.id);
   return { soort: 'verhaal', nid: 'vh:' + x.id, ...v };
 }
 ['getallen', 'geld', 'tijd', 'meten'].forEach(ond => {

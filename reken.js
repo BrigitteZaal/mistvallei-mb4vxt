@@ -616,5 +616,5 @@ const METEN = {
 };
 
 window.MV_REKEN = { getallen: GETALLEN, geld: GELD, tijd: TIJD, meten: METEN };
-window.MV_HULP = { F, E, G };
+window.MV_HULP = { F, E, G, S, INKT, getallenlijn, klok, staafgrafiek, tabel, dig, klokWoorden, plusMin, geldTekening, bedragMunten };
 })();
